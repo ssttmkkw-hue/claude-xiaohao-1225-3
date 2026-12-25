@@ -1,0 +1,13 @@
+{
+  "name": "mini-civilization",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A 3D civilization sandbox on a hand-painted tabletop.",
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "test": "node tests/worldgen.mjs && node tests/events.mjs && node tests/simulate.mjs 3",
+    "build": "node scripts/build-single.mjs"
+  },
+  "devDependencies": { "esbuild": "^0.25.0" }
+}

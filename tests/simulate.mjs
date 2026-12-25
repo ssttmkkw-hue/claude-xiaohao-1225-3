@@ -1,0 +1,19 @@
+// Plays whole games with the council in charge and prints a balance report. Also checks invariants and save/load.
+import { Game, Eco, cardOf } from '../src/core/game.js';
+import { MODES, TECHS, WONDERS } from '../src/core/data.js';
+const N = +(process.argv[2] || 4); let bad = 0; const agg = {};
+const check = (g) => { const T = g.s.tiles; for (const c of Eco.cityList(g)) { let n = 0; for (const t of T) if (t.c === c.id) { n++; if (t.o !== c.civ) throw Error('owner mismatch ' + c.name); } if (n !== c.nt) throw Error(`tile count ${c.name} ${n} vs ${c.nt}`); if (!(c.pop >= 1) || !isFinite(c.fs)) throw Error('pop'); } for (const c of g.s.civs) if (![c.gold, c.sci, c.cul].every(isFinite) || c.gold < -1) throw Error('stock ' + c.name + ' ' + c.gold); };
+for (const mode of ['quick', 'standard']) for (const diff of ['relaxed', 'balanced', 'strategic']) for (let s = 1; s <= N; s++) {
+  const world = ['continent', 'continents', 'islands', 'mountains', 'rivers', 'mixed'][s % 6], t0 = Date.now(); let g = Game.create({ mode, diff, seed: s * 131, world }); g.me.steward = s % 2 ? 1 : 0; const era = {}, battles = [0];
+  try {
+    for (let t = 0; t < MODES[mode].turns; t++) {
+      if (!g.me.steward) { let k = 0; for (const p of g.pending()) { if (k++ > 20) break; if (p.k === 'event') while (g.s.inbox.length) { const e = g.s.inbox[0], ch = cardOf(e).choices(g, e); g.resolve(Math.max(0, ch.findIndex(c => c.ok !== false))); } else if (p.k === 'research') { const o = TECHS.filter(t => Eco.techOpen(g.me, t.id)).sort((a, b) => a.cost - b.cost)[0]; g.research(o.id); } else if (p.k === 'tradition') { const o = ['schools', 'pioneers', 'soil', 'songs', 'masons', 'caravans', 'gates', 'harvest', 'horizons', 'monuments', 'salt', 'stone', 'woods', 'shields', 'banners', 'shining'].find(x => !g.me.trad.includes(x)); g.adopt(o); } else if (p.k === 'unit') { const a = g.s.armies[p.id]; if (a.k === 'explorer') a.auto = 1; else a.fort = 1; } }
+        if (t % 9 === 4) { const cs = Eco.citiesOf(g, 0), x = cs[t % cs.length]; if (Eco.companyCount(g, 0) < cs.length * 1.5 && (!x.q[0] || x.q[0].auto)) g.setProject(x, { k: 'u', id: g.me.tech.archery && t % 2 ? 'arc' : 'inf' }); if (t % 27 === 4 && x.pop > 4) { const w = Eco.projectOptions(g, x).find(p => p.k === 'w'); if (w) g.setProject(x, w); } }
+        if (g.me.charters || g.me.gold > Eco.settleCost(g, 0) * 1.3) { let b = -1, bv = 12; g.s.tiles.forEach((_, i) => { if ((g.s.tiles[i].ex & 1) && !Eco.canSettle(g, i, 0) && Eco.citiesOf(g, 0).some(c => g.grid.dist(c.at, i) < 8)) { const v = Eco.siteScore(g, i, 0); if (v > bv) { bv = v; b = i; } } }); if (b >= 0 && !Eco.armiesOf(g, 0).some(a => a.k === 'settlers')) g.settle(0, b); } }
+      g.endTurn(); battles[0] += g.out.filter(e => e.t === 'battle').length; for (const e of g.out) { if (e.t === 'era' && e.civ === 0) era[e.era] = g.s.turn; if (e.t === 'victory') era['V:' + e.id] = g.s.turn; } g.out = []; if (t % 10 === 0) check(g); if (t === 30) g = Game.load(g.save());
+    } check(g);
+  } catch (e) { bad++; console.log('FAIL', mode, diff, s, world, 'turn', g.s.turn, e.stack.split('\n').slice(0, 4).join('\n')); continue; }
+  const r = g.ranking(), me = g.me, wars = Object.values(g.s.dip).filter(d => d.war).length;
+  console.log(`${mode.padEnd(8)} ${diff.padEnd(9)} ${world.padEnd(10)} ${me.steward ? 'council' : 'player '} | cities ${Eco.citiesOf(g, 0).length} pop ${Eco.totalPop(g, 0)} tech ${Eco.techCount(me)}/${TECHS.length} trad ${me.trad.length} won ${me.wonders.length}/${Object.keys(g.s.wonders).length} y ${Eco.empireYield(g, 0).y.map(Math.round)} rank ${r.findIndex(x => x.i === 0) + 1}/${r.length} (${r.map(x => x.score)}) battles ${battles[0]} wars ${wars} eras ${JSON.stringify(era)} "${g.identity()}" ${Date.now() - t0}ms save ${(g.save().length / 1024) | 0}KB`);
+}
+console.log(bad ? `${bad} FAILED` : 'all simulations passed'); process.exit(bad ? 1 : 0);
