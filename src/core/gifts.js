@@ -13,5 +13,5 @@ export const lasting = (g, c, y) => { c.ex = (c.ex || [0, 0, 0, 0, 0]).map((v, k
 /** Something set in motion now that will come back in `n` turns (fewer in a quick game). */
 export const later = (g, n, e) => g.s.later.push({ t: g.s.turn + Math.max(5, Math.round(n * Math.max(0.65, pace(g)))), e });
 /** Peoples the player has met and is at peace with. */
-export const known = (g, f = () => true) => g.s.civs.map((c, i) => i).filter(i => i !== g.s.player && g.s.civs[i].alive && dip(g, g.s.player, i).met && !dip(g, g.s.player, i).war && f(i));
+export const known = (g, f = () => true) => g.s.civs.map((c, i) => i).filter(i => g.s.civs[i].ai && g.s.civs[i].alive && dip(g, g.s.player, i).met && !dip(g, g.s.player, i).war && f(i));
 export const pickCity = (g, f = () => true) => { const l = citiesOf(g, g.s.player).filter(f); return l.length ? l[Math.floor(g.rnd() * l.length)] : null; };

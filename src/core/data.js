@@ -53,11 +53,11 @@ export const TECHS = [
   T('philosophy', '哲学', 1, 'sci', 72, ['mysticism', 'writing'], '市民在露天剧场里辩论。', '剧场、共和国', {}),
   T('printing', '印刷', 1, 'sci', 96, ['writing', 'philosophy'], '大学敲响了钟声。', '大学', {}),
 
-  T('medicine', '医学', 2, 'agri', 170, ['irrigation', 'printing'], '医院和花园出现，城镇迅速扩大。', '医院，城市增长快 15%', { growth: 15 }),
+  T('medicine', '医学', 2, 'agri', 170, ['irrigation', 'printing'], '医院和花园出现，城镇迅速扩大。', '医院、奇观“万物园”，城市增长快 15%', { growth: 15 }),
   T('industry', '工业化', 2, 'eng', 180, ['architecture', 'guilds', 'engineering'], '工坊变成工厂，烟囱冒起了烟。', '工厂，矿场产能 +2', { mineP: 2 }),
   T('railways', '铁路', 2, 'eng', 205, ['industry'], '火车喷着蒸汽往来于城市之间。', '铁路、火车站', { works: 1 }),
   T('gunpowder', '火药', 2, 'mil', 175, ['siegecraft', 'horsemanship'], '长矛让位给火枪与火炮。', '全军换代升级', { inf: 12, arc: 10, cav: 10, sie: 10 }),
-  T('steamships', '蒸汽舰队', 2, 'mil', 190, ['cartography', 'industry'], '铁船和烟囱挤满了港口。', '铁甲舰队', { nav: 14 }),
+  T('steamships', '蒸汽舰队', 2, 'mil', 190, ['cartography', 'industry'], '铁船和烟囱挤满了港口。', '船坞、铁甲舰队', { nav: 14 }),
   T('banking', '银行业', 2, 'com', 180, ['guilds', 'printing'], '大理石银行排列在大道两旁。', '银行，贸易路线 +1', { routes: 1 }),
   T('method', '科学方法', 2, 'sci', 195, ['printing', 'medicine'], '博物馆开放，天文台凝望夜空。', '博物馆，大学科技 +2', { uniS: 2 }),
 
@@ -95,6 +95,7 @@ export const BUILDINGS = [
   B('hospital', '医院', 'medicine', 135, [6, 0, 0, 0, 0], ['agri'], '寿命更长，家庭更大。'),
   B('factory', '工厂', 'industry', 145, [0, 9, 0, 0, 0], ['ind'], '砖砌厂房和高高的烟囱。'),
   B('station', '火车站', 'railways', 140, [0, 4, 4, 0, 0], ['com', 'ind'], '照着时刻表运转的世界。'),
+  B('shipyard', '船坞', 'steamships', 140, [0, 5, 5, 0, 0], ['com', 'ind'], '起重机、铆钉和等着下水的船。只能建在沿海城市。', { coast: 1 }),
   B('museum', '博物馆', 'method', 145, [0, 0, 0, 2, 7], ['cul', 'sci'], '你们的过往，都在玻璃柜里。'),
   B('power', '发电站', 'electricity', 215, [0, 11, 0, 2, 0], ['ind'], '每扇窗都亮着灯。'),
   B('glasshouse', '温室', 'biotech', 210, [10, 0, 0, 2, 0], ['agri'], '四季都有收成。'),
@@ -146,6 +147,7 @@ export const WONDERS = [
   { id: 'cathedral', name: '光之大教堂', tech: 'architecture', cost: 200, y: [0, 0, 0, 0, 10], fx: { cul: 12 }, desc: '彩色玻璃与石头花边。全国文化 +12%。' },
   { id: 'hall', name: '万卷堂', tech: 'printing', cost: 200, y: [0, 0, 0, 10, 2], fx: { sci: 12 }, desc: '每本书都有一份抄本。全国科技 +12%。' },
   { id: 'glass', name: '玻璃博览馆', tech: 'industry', cost: 330, y: [0, 8, 8, 0, 6], fx: { prod: 8 }, desc: '一个屋檐下的钢铁时代。全国产能 +8%。' },
+  { id: 'eden', name: '万物园', tech: 'medicine', cost: 330, y: [8, 0, 0, 6, 5], fx: { growth: 10, food: 6 }, desc: '世界各地的种子，在玻璃穹顶下一起过冬。城市增长快 10%，全国食物 +6%。' },
   { id: 'forum', name: '世界论坛', tech: 'banking', cost: 360, y: [0, 0, 6, 0, 10], fx: { rel: 20 }, desc: '一张坐得下所有人的长桌。所有关系 +20。' },
   { id: 'spire', name: '铁塔', tech: 'steel', cost: 520, y: [0, 0, 8, 0, 18], fx: { cul: 15 }, desc: '钢铁织成的花边，几里外都看得见。全国文化 +15%。' },
   { id: 'wheel', name: '大摩天轮', tech: 'electricity', cost: 480, y: [0, 0, 14, 0, 8], fx: { gold: 10 }, desc: '它哪儿也不去，转得很慢，却总有人排队。全国金币 +10%。' },
@@ -194,6 +196,7 @@ export const TRADITIONS = [
   { id: 'shining', name: '一城独耀', kind: 'tall', fx: { capAll: 25 }, desc: '首都全部产出 +25%。适合小国。' },
   { id: 'lamps', name: '不灭的灯火', kind: 'sci', fx: { sci: 6, cul: 6 }, desc: '全国科技和文化 +6%。' },
   { id: 'kitchen', name: '百家灶台', kind: 'agri', fx: { cF: 2 }, desc: '每座城食物 +2。' },
+  { id: 'nightmarket', name: '灯下夜市', kind: 'com', fx: { gold: 12 }, desc: '全国金币 +12%。' },
   { id: 'horizons', name: '远方地平线', kind: 'wide', fx: { cG: 1, cP: 1 }, desc: '每座城金币 +1、产能 +1。' },
 ];
 export const TRAD = Object.fromEntries(TRADITIONS.map(t => [t.id, t]));
@@ -218,7 +221,15 @@ export const PEOPLES = [
   { id: 'ondara', name: '昂达拉', leader: '伊舍船长', color: '#2b86a8', color2: '#f0f8f6', emblem: 'wave', trait: '航海者', desc: '闲不住的水手，每个地方都有故事。', w: { food: 1, prod: 1, gold: 1.4, sci: 1.1, cul: 1 }, war: 0.45, expand: 1.3, trade: 1.5, army: 0.9, base: 6, gov: ['free', 'league', 'republic'], tech: { com: 1.8, sci: 1, mil: 0.9 }, focus: ['com', 'agri', 'sci', 'com'], cities: ['昂达拉', '鸥岩', '远港', '珊瑚阶', '浪花城', '锚湾', '海藻湾', '长滩'] },
   { id: 'caldrith', name: '卡德里斯', leader: '奥特工头', color: '#8a5230', color2: '#f7e6cf', emblem: 'moon', trait: '发明家', desc: '整夜干活的能工巧匠，为机器自豪。', w: { food: 0.9, prod: 1.6, gold: 1, sci: 1.3, cul: 0.7 }, war: 0.4, expand: 0.9, trade: 1, army: 0.9, base: 2, gov: ['union', 'republic', 'crown'], tech: { eng: 1.8, sci: 1.2, mil: 0.9 }, focus: ['ind', 'sci', 'ind', 'agri'], cities: ['卡德里斯', '齿轮镇', '余烬城', '灯匠镇', '风箱城', '夜炉城', '火绒镇', '冷铁城'] },
   { id: 'tamarik', name: '塔玛里克', leader: '织梦者莎希', color: '#c0603a', color2: '#fdeecb', emblem: 'crown', trait: '好客', desc: '绿洲间的商队与说书人。先请你喝茶，再谈正事。', w: { food: 1, prod: 0.9, gold: 1.3, sci: 1, cul: 1.5 }, war: 0.25, expand: 1, trade: 1.4, army: 0.8, base: 12, gov: ['league', 'republic', 'free'], tech: { com: 1.4, sci: 1.2, mil: 0.7 }, focus: ['cul', 'com', 'agri', 'sci'], cities: ['塔玛里克', '月泉', '驼铃镇', '蓝瓦城', '椰枣园', '星帐', '沙歌', '长毯城'] },
+  { id: 'sorvanna', name: '索尔瓦纳', leader: '驯鹿长老阿瓦', color: '#8c3f6b', color2: '#f3ecf4', emblem: 'moon', trait: '追鹿人', desc: '跟着鹿群过冬的人。话不多，门总是留着一条缝。', w: { food: 1.4, prod: 1.1, gold: 0.8, sci: 1, cul: 1.3 }, war: 0.3, expand: 1.2, trade: 0.9, army: 1, base: 8, gov: ['free', 'temple', 'republic'], tech: { agri: 1.5, sci: 1.1, mil: 0.9 }, focus: ['agri', 'cul', 'ind', 'sci'], cities: ['索尔瓦纳', '霜铃镇', '鹿角城', '长夜湖', '白桦渡', '雪灯镇', '暖炉城', '极光丘'] },
 ];
+/** Ways to spend a full treasury on the whole people at once. `turns`: how many turns of ordinary work it is worth; `rate`: gold for each point. */
+export const PATRONAGE = [
+  { id: 'scholars', name: '资助学者', to: 3, turns: 3, rate: 2.2, word: '科技' },
+  { id: 'festival', name: '举办盛典', to: 4, turns: 3, rate: 2.2, word: '文化' },
+  { id: 'works', name: '全国动工', to: 1, turns: 2, rate: 2.4, word: '产能' },
+];
+export const PATRON_WAIT = 5;
 export const PLAYER_CITIES = ['桤木城', '明水', '蕨谷', '云雀原', '磨坊溪', '蓟绒镇', '花楸丘', '东湖镇', '柳湾', '毛地黄镇', '国王渡', '橡港', '银溪', '髓谷', '蜜泉', '静水', '石楠镇', '鹅卵石镇', '苹果园', '风涌镇'];
 export const PLAYER_COLORS = ['#2f6fb5', '#c2413a', '#2f8f5b', '#d9862b', '#7b52a8', '#c74f86', '#2a9d9a', '#4b4f5c'];
 export const EMBLEMS = ['tree', 'sun', 'star', 'wave', 'peak', 'crown', 'leaf', 'sail', 'tower', 'moon'];

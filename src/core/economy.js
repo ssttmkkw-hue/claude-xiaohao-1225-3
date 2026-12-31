@@ -1,6 +1,6 @@
 // Cities, yields, growth, automatic improvements, roads and trade. Everything routine happens here without the player.
 import { hash2, Heap } from './util.js';
-import { TECHS, TECH, BLD, BUILDINGS, WON, WONDERS, FOCI, GOV, TRAD, COMPANIES, YIELD, RESOURCE_TILE, IMPROVEMENTS, RULES, DIFFICULTY, MODES, WORKS, TRAD_MAX, SEASONS } from './data.js';
+import { TECHS, TECH, BLD, BUILDINGS, WON, WONDERS, FOCI, GOV, TRAD, COMPANIES, YIELD, RESOURCE_TILE, IMPROVEMENTS, RULES, DIFFICULTY, MODES, WORKS, TRAD_MAX, SEASONS, PATRONAGE, PATRON_WAIT } from './data.js';
 import { LANDMARKS } from './worldgen.js';
 import { villageFx } from './villages.js';
 
@@ -85,6 +85,18 @@ export function empireYield(g, ci) {
   const trade = g.s.routes.reduce((s, r) => s + (r.civ === ci ? r.gold : 0) + (r.to === ci ? r.share : 0), 0);
   y[2] += trade; if (!g.s.civs[ci].ai && g.s.sandbox.rich) { y[2] += 500; y[3] += 60 / pace(g); y[4] += 40; }
   return { y: y.map(v => Math.round(v * 10) / 10), surplus: Math.round(surplus * 10) / 10, trade };
+}
+
+/* ---------- Patronage: gold spent on everybody ---------- */
+/** What each kind of patronage would cost and bring right now, and how many turns until the next one may be held. */
+export function patronage(g, ci) {
+  const c = g.s.civs[ci], y = empireYield(g, ci).y, wait = Math.max(0, PATRON_WAIT - (g.s.turn - (c.fundT ?? -99)));
+  return PATRONAGE.map(p => { const n = Math.max(10, Math.round(y[p.to] * p.turns)), cost = Math.round(n * p.rate / 5) * 5 + 10; return { ...p, n, cost, wait, ok: !wait && c.gold >= cost && citiesOf(g, ci).length > 0 }; });
+}
+export function fund(g, ci, id) {
+  const p = patronage(g, ci).find(x => x.id === id), c = g.s.civs[ci]; if (!p || !p.ok) return false; c.gold -= p.cost; c.fundT = g.s.turn;
+  if (p.to === 3) c.sci += p.n; else if (p.to === 4) { c.cul += p.n; c.culT += p.n; } else { const cs = citiesOf(g, ci), all = cs.reduce((s, x) => s + cityYield(g, x).y[1], 0) || 1; for (const x of cs) x.ps += p.n * cityYield(g, x).y[1] / all; }
+  g.stamp++; return p;
 }
 
 /* ---------- Projects ---------- */
@@ -214,7 +226,7 @@ export function cityTurn(g, city) {
   }
   // Construction
   let p = currentProject(city); while (p && !canProject(g, city, p) && p.k !== 'fair') { city.q.shift(); p = currentProject(city); }
-  if (!p) { const s = c.ai || c.steward ? g.aiProject(g, city) : suggestBuilding(g, city); p = s || { k: 'fair', id: { agri: 'kitchens', sci: 'study', cul: 'festival' }[city.focus] || 'fair' }; p.auto = 1; city.q = [p]; }
+  if (!p) { const s = c.ai || c.steward ? g.aiProject(g, city) : suggestBuilding(g, city) || (c.spend ? g.councilWonder(g, city) : null); p = s || { k: 'fair', id: { agri: 'kitchens', sci: 'study', cul: 'festival' }[city.focus] || 'fair' }; p.auto = 1; city.q = [p]; }
   if (p.k === 'fair') { const w = WORKS[p.id] || WORKS.fair, n = r.y[1] * w.f; if (w.to === 2) { c.gold += n; c.goldT += n; } else if (w.to === 3) c.sci += n; else if (w.to === 4) { c.cul += n; c.culT += n; } else city.fs += n; if (p.auto) city.q = []; }
   else { city.ps += r.y[1]; const cost = projectCost(g, city, p); if (city.ps >= cost) { city.ps = Math.min(city.ps - cost, cost * 0.5); city.q.shift(); completeProject(g, city, p); } }
   if (city.hp < 100 && g.s.turn - city.last > 1) city.hp = Math.min(100, city.hp + 12);

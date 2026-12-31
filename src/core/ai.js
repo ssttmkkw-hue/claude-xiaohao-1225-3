@@ -1,6 +1,6 @@
 // Rule-based minds for the neighbouring peoples — and for the player's own council when they choose to just watch.
 import { TECHS, WONDERS, BUILDINGS, COMPANIES, GOVERNMENTS, TRADITIONS, DIFFICULTY, FOCI } from './data.js';
-import { citiesOf, armiesOf, armyList, cityList, canProject, suggestBuilding, buyCost, techOpen, techCost, settleCost, canSettle, siteScore, armyCap, companyCount, currentProject, projectCost, cityYield, empireYield, isLand, dirty, coastal } from './economy.js';
+import { citiesOf, armiesOf, armyList, cityList, canProject, suggestBuilding, buyCost, techOpen, techCost, settleCost, canSettle, siteScore, armyCap, companyCount, currentProject, projectCost, cityYield, empireYield, isLand, dirty, coastal, patronage, fund, pace } from './economy.js';
 import { pathFor, advance, preview, enemyAt, naval, avgHp, militaryPower, cityPower, armyPower, armyAt } from './military.js';
 import { dip, opinion, declareWar, peace, remember, warPossible } from './diplomacy.js';
 import { villagesTurn } from './villages.js';
@@ -50,7 +50,7 @@ function pickWonder(g, city) {
 }
 /** What a self-governing city would like to build next. */
 export function aiProject(g, city) {
-  const c = g.s.civs[city.civ], ci = city.civ, cs = citiesOf(g, ci), war = atWarNow(g, ci), P = c.p || { expand: 1, army: 0.8 };
+  const c = g.s.civs[city.civ], ci = city.civ, cs = citiesOf(g, ci), war = atWarNow(g, ci) || !!c.eye, P = c.p || { expand: 1, army: 0.8 };
   const mine = companyCount(g, ci), cap = armyCap(g, ci), want = Math.min(cap, Math.round((1 + cs.length * (war ? 1.5 : 0.6)) * (P.army || 1)));
   if (city.pop >= 2 && !c.charters && !armiesOf(g, ci).some(a => a.k === 'settlers') && cs.length < 2 + g.s.turn / 14 * (P.expand || 1) && bestSite(g, ci) >= 0 && g.rnd() < 0.6) return { k: 's', id: 's' };
   if (mine < want && (war || g.rnd() < 0.5)) { const p = pickCompany(g, city, war); if (p) return p; }
@@ -61,6 +61,15 @@ export function aiProject(g, city) {
   }
   return suggestBuilding(g, city);
 }
+/** What the player's council keeps in the treasury before it spends anything: enough for the next city. */
+export const reserve = (g, ci) => Math.round((settleCost(g, ci) * 1.25 + 60) / 10) * 10;
+/** If the player allows it, spare gold finishes what is nearly done: never more than two projects a turn, and never the last coins. */
+export function councilSpend(g, ci) {
+  const c = g.s.civs[ci], keep = reserve(g, ci); for (let k = 0; k < 2; k++) { const l = citiesOf(g, ci).map(x => [x, currentProject(x)]).filter(([x, p]) => p && p.k !== 'fair' && canProject(g, x, p)).map(([x, p]) => [buyCost(g, x, p), x]).filter(([n]) => c.gold - n >= keep).sort((a, b) => a[0] - b[0] || a[1].id - b[1].id)[0]; if (!l || !g.buy(l[1])) break; }
+  if (c.gold > keep * 4) fund(g, ci, TECHS.some(t => !c.tech[t.id]) ? 'scholars' : 'festival');
+}
+/** With every ordinary building standing, the council turns to a wonder rather than leave hands idle. One at a time. */
+export const councilWonder = (g, city) => (city.pop >= 4 && !citiesOf(g, city.civ).some(x => currentProject(x) && currentProject(x).k === 'w') ? pickWonder(g, city) : null);
 export function bestSite(g, ci) {
   const cs = citiesOf(g, ci), T = g.s.tiles; const R = g.settleReach(ci); let best = -1, bv = 13;
   for (let i = 0; i < T.length; i++) { if (!(T[i].ex >> ci & 1) || !isLand(T[i]) || T[i].e === 2 || !R.has(i)) continue; let d = 99; for (const c of cs) d = Math.min(d, g.grid.dist(c.at, i)); if (d > 9 || canSettle(g, i, ci)) continue; const v = siteScore(g, i, ci) - d * 1.1; if (v > bv) { bv = v; best = i; } } return best;
@@ -87,7 +96,7 @@ export function warTurn(g, ci) {
   for (const a of mine) {
     if (!S.armies[a.id]) continue; const nav = naval(a);
     // Strike anything adjacent when the odds are good
-    let hit = -1, hv = shy; for (let d = 0; d < 6; d++) { const b = g.grid.nb[a.at * 6 + d]; if (b < 0 || !enemyAt(g, ci, b)) continue; const p = preview(g, a, b); if (!p) continue; const v = p.r * (p.foe.city ? (p.give >= p.hp ? 2 : 0.95) : p.give >= p.hp ? 1.4 : 1); if (v > hv) { hv = v; hit = b; } }
+    let hit = -1, hv = shy; for (let d = 0; d < 6; d++) { const b = g.grid.nb[a.at * 6 + d]; if (b < 0 || !enemyAt(g, ci, b)) continue; const p = preview(g, a, b); if (!p) continue; const help = p.foe.city ? 1 + 0.3 * Math.min(2, mine.filter(q => q !== a && S.armies[q.id] && avgHp(q) > 45 && g.grid.dist(q.at, b) <= 2).length) : 1, v = p.r * help * (p.foe.city ? (p.give >= p.hp ? 2 : 0.95) : p.give >= p.hp ? 1.4 : 1); if (v > hv) { hv = v; hit = b; } }
     if (hit >= 0 && !a.atk) { a.path = [hit]; advance(g, a); continue; }
     const near = foes.length ? armyList(g).filter(e => foes.includes(e.civ) && e.k === 'army' && g.grid.dist(e.at, a.at) <= 2) : [], outmatched = near.length && S.tiles[a.at].o !== ci && near.reduce((q, e) => q + armyPower(g, e), 0) > 1.8 * mine.reduce((q, e) => q + (S.armies[e.id] && g.grid.dist(e.at, a.at) <= 2 ? armyPower(g, e) : 0), 0);
     if (avgHp(a) < 40 || outmatched) { const home = cs.sort((x, y) => g.grid.dist(x.at, a.at) - g.grid.dist(y.at, a.at))[0]; if (home && S.tiles[a.at].o !== ci) go(g, a, home.at); else a.fort = 1; continue; }
@@ -95,6 +104,7 @@ export function warTurn(g, ci) {
       const threat = cs.find(x => armyList(g).some(e => foes.includes(e.civ) && e.k === 'army' && g.grid.dist(e.at, x.at) <= 2)); const guard = threat && g.grid.dist(threat.at, a.at) < 8 && g.rnd() < 0.7 ? threat.at : -1;
       const strong = mine.reduce((s, q) => s + (g.grid.dist(q.at, a.at) < 5 ? armyPower(g, q, { attack: 1, city: 1 }) : 0), 0) > cityPower(g, target) * 0.75;
       if (guard >= 0) go(g, a, guard); else if (strong || nav) go(g, a, target.at); else if (cs[0]) { const m = mine.find(q => q !== a && S.armies[q.id] && q.co.length + a.co.length <= 4 && naval(q) === nav && g.grid.dist(q.at, a.at) < 6); if (m) go(g, a, m.at); else a.fort = 1; }
+    } else if (c.eye && !nav && S.civs[c.eye.o].alive) { const m = stage(g, ci, c.eye.o); if (m && g.grid.dist(a.at, m.at) > 1) go(g, a, m.at); else a.fort = 1;
     } else { // peace: stand watch at the least guarded city
       if (S.tiles[a.at].o === ci && a.fort) { const crowd = cs.some(x => x.at === a.at) || g.rnd() < 0.96; if (crowd) continue; } const open = cs.filter(x => !armyAt(g, x.at, q => q.k === 'army' && q !== a) && (!nav || coastal(g, x.at))).sort((x, y) => g.grid.dist(x.at, a.at) - g.grid.dist(y.at, a.at))[0]; if (open && open.at !== a.at) go(g, a, open.at); else a.fort = 1;
     }
@@ -104,23 +114,34 @@ const go = (g, a, to) => { if (a.at === to) { a.fort = 1; return; } const p = pa
 
 /** Armies that would come to the aid of `o` if `by` attacked. */
 const friendsOf = (g, o, by) => g.s.civs.reduce((s, c, i) => s + (i !== o && i !== by && c.alive && dip(g, i, o).ally && !dip(g, i, by).ally ? militaryPower(g, i) : 0), 0);
+/** The city of theirs that lies nearest to `o`: where troops gather before a campaign. */
+function stage(g, ci, o) { let best = null, bd = 99; for (const a of citiesOf(g, ci)) for (const b of citiesOf(g, o)) { const d = g.grid.dist(a.at, b.at); if (d < bd) { bd = d; best = a; } } return best; }
+/** Ready to march: enough of them stand together to take the nearest city on the other side. */
+const mustered = (g, ci, o) => { const c = stage(g, ci, o); if (!c) return false; const goal = citiesOf(g, o).sort((a, b) => g.grid.dist(a.at, c.at) - g.grid.dist(b.at, c.at))[0]; return !!goal && armiesOf(g, ci).reduce((s, a) => s + (a.k === 'army' && !naval(a) && g.grid.dist(a.at, c.at) <= 2 ? armyPower(g, a, { attack: 1, city: 1 }) : 0), 0) > cityPower(g, goal) * 0.8; };
 function diplomacyTurn(g, ci) {
-  const S = g.s, c = S.civs[ci], P = c.p, D = DIFFICULTY[S.diff], pl = S.player;
+  const S = g.s, c = S.civs[ci], P = c.p, D = DIFFICULTY[S.diff]; if (c.eye && !S.civs[c.eye.o].alive) c.eye = null;
   for (let o = 0; o < S.civs.length; o++) {
-    const O = S.civs[o]; if (o === ci || !O.alive) continue; const d = dip(g, ci, o); if (!d.met) continue; const op = opinion(g, ci, o), human = o === pl && !O.steward, them = O.ai || O.steward ? opinion(g, o, ci) : 0;
+    const O = S.civs[o]; if (o === ci || !O.alive) continue; const d = dip(g, ci, o); if (!d.met) continue; const op = opinion(g, ci, o), human = !O.ai && !O.steward, B = human && g.desk(o), them = O.ai || O.steward ? opinion(g, o, ci) : 0;
     if (d.war) {
-      const t = S.turn - d.since, ws = d.ws * (ci < o ? 1 : -1), losing = t > 4 && ws < -6 && militaryPower(g, ci) < militaryPower(g, o) * 0.6, tired = losing || t > 8 && (ws < -14 || t > 14 || Math.abs(ws) > 34 || g.rnd() < 0.06); if (tired && g.rnd() < 0.5) { if (human) { if (!S.inbox.some(x => x.id === 'peaceOffer' && x.from === ci)) S.inbox.push({ id: 'peaceOffer', from: ci, gold: ws < -10 ? Math.min(Math.round(c.gold * 0.3), 150) : 0 }); } else peace(g, ci, o); } continue;
+      const t = S.turn - d.since, ws = d.ws * (ci < o ? 1 : -1), losing = t > 4 && ws < -6 && militaryPower(g, ci) < militaryPower(g, o) * 0.6, tired = losing || t > 8 && (ws < -14 || t > 14 || Math.abs(ws) > 34 || g.rnd() < 0.06); if (tired && g.rnd() < 0.5) { if (human) { if (!B.inbox.some(x => x.id === 'peaceOffer' && x.from === ci)) B.inbox.push({ id: 'peaceOffer', from: ci, gold: ws < -10 ? Math.min(Math.round(c.gold * 0.3), 150) : 0 }); } else peace(g, ci, o); } continue;
     }
     if (warPossible(g, ci, o)) {
-      const ratio = militaryPower(g, ci) / (militaryPower(g, o) + friendsOf(g, o, ci) * 0.3 + 6), near = (g.contact[ci + '_' + o] || 0) > 0 || Math.min(...citiesOf(g, ci).flatMap(a => citiesOf(g, o).map(b => g.grid.dist(a.at, b.at)))) < 9, angry = op < -16, prey = P.war > 0.5 && ratio > 1.7 && op < 12;
-      let p = near && ratio > 1.1 && (angry || prey) ? P.war * 0.055 * (angry ? 1.4 : 0.8) : 0; if (o === pl) p *= S.sandbox.calm ? 0 : D.war; else p *= S.sandbox.calm ? 0.2 : S.diff === 'relaxed' ? 0.4 : 1; if (S.civs.some((x, i) => i !== ci && dip(g, ci, i).war)) p *= 0.2;
-      if (g.rnd() < p) { declareWar(g, ci, o); if (human) S.inbox.push({ id: 'warned', from: ci }); continue; }
+      const ratio = militaryPower(g, ci) / (militaryPower(g, o) + friendsOf(g, o, ci) * 0.3 + 6), near = (g.contact[ci + '_' + o] || 0) > 0 || Math.min(...citiesOf(g, ci).flatMap(a => citiesOf(g, o).map(b => g.grid.dist(a.at, b.at)))) < 9, angry = op < -16, bold = S.diff === 'strategic', prey = P.war > (bold ? 0.35 : 0.5) && ratio > (bold ? 1.35 : 1.7) && op < (bold ? 18 : 12);
+      // War is never a whim: troops gather first, the neighbour can see it coming, and a gift or a stronger guard may still change their mind
+      if (c.eye && c.eye.o === o) {
+        const calm = !near || ratio < 1 || (op > -10 && !prey); if (calm) { c.eye = null; if (human) g.note(g, o, 'dip', `${c.name}边境上的军队散去了。`); }
+        else if (S.turn >= c.eye.t + 9) { c.eye = null; c.eyeT = S.turn; if (human) g.note(g, o, 'dip', `${c.name}边境上的军队散去了。`); }
+        else if (S.turn >= c.eye.t && mustered(g, ci, o)) { c.eye = null; declareWar(g, ci, o); if (human) B.inbox.push({ id: 'warned', from: ci }); } continue;
+      }
+      if (c.eye || S.turn - (c.eyeT ?? -99) < 8) continue; let p = near && ratio > 1.1 && (angry || prey) ? P.war * 0.055 * (angry ? 1.4 : 0.8) / Math.min(1, pace(g)) : 0; if (!O.ai) p *= S.sandbox.calm ? 0 : D.war; else p *= S.sandbox.calm ? 0.2 : S.diff === 'relaxed' ? 0.4 : 1; if (S.civs.some((x, i) => i !== ci && dip(g, ci, i).war)) p *= 0.2;
+      if (g.rnd() < p) { c.eye = { o, t: S.turn + 3 }; if (human) g.note(g, o, 'war', `${c.name}正在边境集结军队。送礼、求和好或多派守军，也许能让他们改主意。`, (stage(g, ci, o) || {}).at); continue; }
     }
+    else if (c.eye && c.eye.o === o) c.eye = null;
     // A small gift now and then keeps a strong or useful neighbour friendly
     if (!human && P.war < 0.5 && op > -20 && them < 0 && !d.ally && militaryPower(g, o) > militaryPower(g, ci) && c.gold > 150 + S.turn * 2 && g.rnd() < 0.06 * P.trade) { const n = Math.round(20 + S.turn * 0.5); c.gold -= n; O.gold += n; remember(g, o, ci, 8); }
     if (human) {
-      if (S.turn - (S.lastAsk || -9) < 4 || S.inbox.length || g.rnd() > 0.22) continue; const ask = !d.trade && op >= 2 && P.trade > 0.6 ? 'trade' : !d.friend && op >= 14 ? 'friend' : !d.borders && op >= 20 ? 'borders' : !d.ally && d.friend && op >= 48 ? 'ally' : null; const key = ci + ask; if (ask && S.turn - ((S.asked ||= {})[key] || -40) > 18) { S.asked[key] = S.turn; S.lastAsk = S.turn; S.inbox.push({ id: 'proposal', from: ci, what: ask }); }
-    } else if (ci < o) { const m = Math.min(op, them), r = g.rnd(); if (!d.trade && m >= 0 && r < 0.2 * P.trade) { d.trade = 1; g.routeDirty = 1; } else if (!d.friend && m >= 10 && r < 0.14) d.friend = 1; else if (!d.borders && m >= 16 && r < 0.1) d.borders = 1; else if (!d.ally && d.friend && m >= 40 && r < 0.08) { d.ally = 1; if (dip(g, pl, ci).met && dip(g, pl, o).met) g.note(g, pl, 'dip', `${c.name}和${O.name}结成了同盟。`); } }
+      if (S.turn - (B.lastAsk || -9) < 4 || B.inbox.length || g.rnd() > 0.22) continue; const ask = !d.trade && op >= 2 && P.trade > 0.6 ? 'trade' : !d.friend && op >= 14 ? 'friend' : !d.borders && op >= 20 ? 'borders' : !d.ally && d.friend && op >= 48 ? 'ally' : null; const key = ci + ask; if (ask && S.turn - ((B.asked ||= {})[key] || -40) > 18) { B.asked[key] = S.turn; B.lastAsk = S.turn; B.inbox.push({ id: 'proposal', from: ci, what: ask }); }
+    } else if (ci < o) { const m = Math.min(op, them), r = g.rnd(); if (!d.trade && m >= 0 && r < 0.2 * P.trade) { d.trade = 1; g.routeDirty = 1; } else if (!d.friend && m >= 10 && r < 0.14) d.friend = 1; else if (!d.borders && m >= 16 && r < 0.1) d.borders = 1; else if (!d.ally && d.friend && m >= 40 && r < 0.08) { d.ally = 1; g.humans.forEach(p => { if (p !== ci && p !== o && dip(g, p, ci).met && dip(g, p, o).met) g.note(g, p, 'dip', `${c.name}和${O.name}结成了同盟。`); }); } }
   }
 }
 
@@ -140,6 +161,8 @@ export function aiTurn(g, ci) {
   // An enemy at the gates of an empty city: pay for defenders at once
   if (atWarNow(g, ci)) for (const x of cs) { if (armyAt(g, x.at, a => a.k === 'army') || !armyList(g).some(e => e.k === 'army' && e.civ !== ci && dip(g, ci, e.civ).war && g.grid.dist(e.at, x.at) <= 3)) continue; const p = ['mec', 'inf'].map(id => ({ k: 'u', id })).find(q => canProject(g, x, q) && buyCost(g, x, q) <= c.gold); if (p && !(currentProject(x) && currentProject(x).k === 'w')) { x.q = [{ ...p, auto: 1 }]; g.buy(x); } }
   for (let r = 0; r < cs.length + 2 && c.gold > 90 + Math.min(r, 3) * 160; r++) { let best = null, bv = 1e9; for (const x of cs) { const p = currentProject(x); if (!p || p.k === 'fair') { if (c.gold > 400) { const q = aiProject(g, x); if (q) x.q = [{ ...q, auto: 1 }]; } continue; } const k = buyCost(g, x, p); if (k < c.gold * 0.7 && k < bv) { bv = k; best = x; } } if (best) g.buy(best); else break; if (best && !best.q[0]) { const p = aiProject(g, best); if (p) best.q = [{ ...p, auto: 1 }]; } }
+  // A full treasury does more good among the people than in the cellar
+  if (c.gold > 260) { const W = weights(c), best = patronage(g, ci).filter(p => p.ok && c.gold - p.cost > 160).sort((a, b) => b.n * W[b.to] / b.cost - a.n * W[a.to] / a.cost)[0]; if (best) fund(g, ci, best.id); }
   for (const a of armiesOf(g, ci)) {
     if (!S.armies[a.id]) continue;
     if (a.k === 'explorer') { if (!a.done) autoExplore(g, a); }

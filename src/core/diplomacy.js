@@ -28,15 +28,15 @@ export function declareWar(g, a, b, silent) {
   const d = dip(g, a, b), S = g.s; if (d.war) return; const broke = d.ally || d.friend; Object.assign(d, { war: 1, since: S.turn, trade: 0, borders: 0, ally: 0, friend: 0, ws: 0, met: 1 });
   remember(g, b, a, 0, 25 + (broke ? 25 : 0)); S.civs.forEach((c, i) => { if (i !== a && i !== b && c.alive && dip(g, i, b).friend) remember(g, i, a, 0, 12); });
   // units caught inside closed borders are shown home by the movement rules
-  emit(g, 'war', { a, b }); g.note(g, S.player, 'war', `${S.civs[a].name}向${S.civs[b].name}宣战了。`, (citiesOf(g, b)[0] || {}).at);
-  if (silent) return; S.civs.forEach((c, i) => { if (i === a || i === b || !c.alive || !dip(g, i, b).ally || dip(g, i, a).war) return; if (c.ai) { if (g.rnd() < 0.75 && !dip(g, i, a).ally) declareWar(g, i, a, true); else remember(g, b, i, 0, 8); } else S.inbox.push({ id: 'allyCall', from: b, foe: a }); });
+  emit(g, 'war', { a, b }); g.herald('war', `${S.civs[a].name}向${S.civs[b].name}宣战了。`, (citiesOf(g, b)[0] || {}).at);
+  if (silent) return; S.civs.forEach((c, i) => { if (i === a || i === b || !c.alive || !dip(g, i, b).ally || dip(g, i, a).war) return; if (c.ai) { if (g.rnd() < 0.75 && !dip(g, i, a).ally) declareWar(g, i, a, true); else remember(g, b, i, 0, 8); } else g.desk(i).inbox.push({ id: 'allyCall', from: b, foe: a }); });
   g.routeDirty = 1;
 }
-export function peace(g, a, b, truce = 12) { const d = dip(g, a, b); if (!d.war) return; d.war = 0; d.truce = g.s.turn + truce; d.ws = 0; emit(g, 'peace', { a, b }); if (a === g.s.player || b === g.s.player || (dip(g, g.s.player, a).met && dip(g, g.s.player, b).met)) g.note(g, g.s.player, 'dip', `${g.s.civs[a].name}和${g.s.civs[b].name}讲和了。`); }
+export function peace(g, a, b, truce = 12) { const d = dip(g, a, b); if (!d.war) return; d.war = 0; d.truce = g.s.turn + truce; d.ws = 0; emit(g, 'peace', { a, b }); g.humans.forEach(p => { if (a === p || b === p || (dip(g, p, a).met && dip(g, p, b).met)) g.note(g, p, 'dip', `${g.s.civs[a].name}和${g.s.civs[b].name}讲和了。`); }); }
 
 /** Actions the player can take. `ok` tells the interface how the other side would answer, so proposals are never a gamble. */
 export function actions(g, me, ai) {
-  const d = dip(g, me, ai), S = g.s, A = S.civs[ai], op = opinion(g, ai, me), P = S.civs[me], t = S.turn, out = []; if (!d.met || !A.alive) return out;
+  const d = dip(g, me, ai), S = g.s, A = S.civs[ai], op = opinion(g, ai, me), P = S.civs[me], t = S.turn, out = []; if (!d.met || !A.alive) return out; if (!A.ai) return pacts(g, me, ai);
   const add = (id, label, desc, ok, why = '') => out.push({ id, label, desc, ok, why });
   const gift = giftSize(g, me); add('gift', `送礼（${gift} 金币）`, '慷慨的表示，他们会记住的。态度 +12。', P.gold >= gift, `需要 ${gift} 金币。`);
   if (d.war) { const ws = d.ws * (me < ai ? 1 : -1), long = t - d.since, will = long > 3 && (ws > 4 || long > 14 || op > -45); add('peace', '求和', '就在现有边界上停战。', will, long <= 3 ? '双方都在气头上，过几回合再试。' : '他们觉得自己快赢了。坚守住，或者赔款求和。'); const pay = 60 + S.turn * 3; if (!will) add('repay', `赔款求和（${pay} 金币）`, '花钱换来体面的和平。', P.gold >= pay, `需要 ${pay} 金币。`); return out; }
@@ -48,6 +48,24 @@ export function actions(g, me, ai) {
   const sw = swapTiles(g, me, ai); if (sw.mine.length + sw.theirs.length) add('exchange', '划定边界', `交换边界土地，各归更近的城市：你得到 ${sw.theirs.length} 格，让出 ${sw.mine.length} 格。`, op >= 15, '他们希望关系先更好一些。');
   add('war', '宣战', d.friend || d.ally ? '背弃承诺，别人都会记住。' : d.truce > t ? '撕毁停战协定。' : '你的军队可以进入他们的领土。', d.truce <= t && !S.sandbox.peaceful, S.sandbox.peaceful ? '这是一个和平的世界。' : `停战期还有 ${d.truce - t} 回合。`); return out;
 }
+/** Between two people at the same table nothing is calculated: offers go out as letters, and the other person decides. */
+function pacts(g, me, to) {
+  const d = dip(g, me, to), S = g.s, P = S.civs[me], t = S.turn, out = [], sent = w => g.desk(to).inbox.some(e => e.id === 'pact' && e.from === me && e.what === w), add = (id, label, desc, ok = true, why = '') => out.push({ id, label, desc, ok, why });
+  const ask = (id, label, desc, ok = true, why = '') => add(id, label, desc, ok && !sent(id), sent(id) ? '信已送出，等对方在自己的回合答复。' : why);
+  const n = giftSize(g, me); add('gift', `送礼（${n} 金币）`, '金币马上归对方。', P.gold >= n, `需要 ${n} 金币。`);
+  if (d.war) { ask('peace', '提议停战', '对方同意后，就在现有边界上停战。'); return out; }
+  if (!d.friend) ask('friend', '提议宣布友好', '对方同意后生效，计入外交胜利。'); if (!d.trade) ask('trade', '提议贸易协定', '对方同意后开通贸易路线，双方都赚钱。'); if (!d.borders) ask('borders', '提议开放边界', '对方同意后，双方军队可以互相通行。');
+  if (!d.ally) ask('ally', '提议结盟', '一方被攻击时，另一方会收到求援。', !!d.friend, '先宣布友好。');
+  add('war', '宣战', d.friend || d.ally ? '背弃承诺，其他文明都会记住。' : '你的军队可以进入他们的领土。', d.truce <= t && !S.sandbox.peaceful, S.sandbox.peaceful ? '这是一个和平的世界。' : `停战期还有 ${d.truce - t} 回合。`); return out;
+}
+/** The other person's answer to such a letter. */
+export function answerPact(g, me, from, what, yes) {
+  const d = dip(g, me, from), S = g.s, name = S.civs[me].name, label = { peace: '停战', friend: '宣布友好', trade: '贸易协定', borders: '开放边界', ally: '结盟' }[what]; if (!pactStands(g, me, from, what)) return false;
+  if (yes) { if (what === 'peace') peace(g, me, from); else { d[what] = 1; if (what === 'ally') d.borders = 1; if (what === 'trade') S.civs[me].roadsDirty = S.civs[from].roadsDirty = 1; } g.routeDirty = 1; g.stamp++; emit(g, 'dip', { a: from, b: me, id: what }); }
+  g.note(g, from, 'dip', yes ? `${name}同意了你的提议：${label}。` : `${name}婉拒了你的提议：${label}。`); return true;
+}
+/** Whether an offer still makes sense by the time it is read. */
+export const pactStands = (g, me, from, what) => { const d = dip(g, me, from); return what === 'peace' ? !!d.war : !d.war && !d[what] && (what !== 'ally' || !!d.friend); };
 export const giftSize = (g, me) => Math.round(30 + g.s.turn * 1.2);
 export function swapTiles(g, a, b) {
   const mine = [], theirs = [], T = g.s.tiles, near = (i, ci) => Math.min(99, ...citiesOf(g, ci).map(c => g.grid.dist(c.at, i)));
@@ -56,6 +74,11 @@ export function swapTiles(g, a, b) {
 export function act(g, me, ai, id) {
   const S = g.s, d = dip(g, me, ai), A = S.civs[ai], P = S.civs[me], o = actions(g, me, ai).find(x => x.id === id); if (!o) return { ok: false, say: '' }; if (!o.ok) return { ok: false, say: o.why };
   g.stamp++; emit(g, 'dip', { a: me, b: ai, id });
+  if (!A.ai) {
+    if (id === 'gift') { const n = giftSize(g, me); P.gold -= n; A.gold += n; g.note(g, ai, 'dip', `${P.name}送来 ${n} 金币作为礼物。`); return { ok: true, say: '礼物送到了，对方会在自己的回合看到。' }; }
+    if (id === 'war') { declareWar(g, me, ai); g.desk(ai).inbox.push({ id: 'warned', from: me }); return { ok: true, say: '战书已经送出。' }; }
+    g.desk(ai).inbox.push({ id: 'pact', from: me, what: id }); return { ok: true, say: '信使出发了。对方会在自己的回合答复。' };
+  }
   switch (id) {
     case 'gift': { const n = giftSize(g, me); P.gold -= n; A.gold += n; remember(g, ai, me, 12); return { ok: true, say: '你的慷慨会写进我们的歌里。' }; }
     case 'friend': d.friend = 1; remember(g, ai, me, 4); return { ok: true, say: '那就昭告天下：我们是朋友。' };
@@ -79,6 +102,6 @@ export function dipTurn(g) {
   for (let i = 0; i < T.length; i++) if (T[i].o >= 0) { const seen = new Set(); for (let d = 0; d < 6; d++) { const j = g.grid.nb[i * 6 + d]; if (j >= 0 && T[j].o >= 0 && T[j].o !== T[i].o) seen.add(T[j].o); } for (const o of seen) { const k = T[i].o + '_' + o; g.contact[k] = (g.contact[k] || 0) + 1; } }
   for (let a = 0; a < n; a++) { const A = S.civs[a]; if (!A.alive || !A.ai) continue; for (let b = 0; b < n; b++) { if (a === b || !S.civs[b].alive || !dip(g, a, b).met) continue; const m = A.mem[b]; if (m) { m.good *= 0.985; m.bad *= 0.97; } const goal = clamp(reasons(g, a, b).reduce((s, r) => s + r.v, 0), -100, 100), cur = opinion(g, a, b); A.op[b] = cur + clamp(goal - cur, -3, 3); } }
   // Treaties lapse when goodwill is gone
-  for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) { const d = dip(g, a, b), oa = S.civs[a].ai ? opinion(g, a, b) : 99, ob = S.civs[b].ai ? opinion(g, b, a) : 99, low = Math.min(oa, ob); if (d.met && low < -22 && (d.trade || d.friend || d.ally || d.borders)) { d.trade = d.friend = d.ally = d.borders = 0; g.routeDirty = 1; if (a === S.player || b === S.player) g.note(g, S.player, 'dip', `${S.civs[a === S.player ? b : a].name}终止了与你的各项协定。`); } }
+  for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) { const d = dip(g, a, b), oa = S.civs[a].ai ? opinion(g, a, b) : 99, ob = S.civs[b].ai ? opinion(g, b, a) : 99, low = Math.min(oa, ob); if (d.met && low < -22 && (d.trade || d.friend || d.ally || d.borders)) { d.trade = d.friend = d.ally = d.borders = 0; g.routeDirty = 1; for (const [p, q] of [[a, b], [b, a]]) g.note(g, p, 'dip', `${S.civs[q].name}终止了与你的各项协定。`); } }
 }
 export const warPossible = (g, a, b) => { const S = g.s; if (S.sandbox.peaceful) return false; const d = dip(g, a, b); return d.met && !d.war && !d.ally && d.truce <= S.turn && S.turn > (S.mode === 'quick' ? 18 : 28); };

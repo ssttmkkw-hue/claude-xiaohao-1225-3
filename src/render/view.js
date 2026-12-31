@@ -13,7 +13,7 @@ export class View {
   }
   /** Call after commands and turns. */
   sync(instant) {
-    const g = this.g; if (this.fv !== g.fogVer || instant) { this.fv = g.fogVer; this.terrain.setExplored(1, instant); } if (this.mv !== g.mapVer || this.sv !== g.stamp || instant) { this.mv = g.mapVer; this.sv = g.stamp; this.scenery.sync(instant); this.terrain.setTiles(0); if (this.mark) this.terrain.highlight(this.mark); this.life.sync(instant); }
+    const g = this.g; if (this.fv !== g.fogVer || instant) { this.fv = g.fogVer; this.terrain.setExplored(1 << g.pl, instant); } if (this.mv !== g.mapVer || this.sv !== g.stamp || instant) { this.mv = g.mapVer; this.sv = g.stamp; this.scenery.sync(instant); this.terrain.setTiles(g.pl); if (this.mark) this.terrain.highlight(this.mark); this.life.sync(instant); }
     U.uLit.value = g.me.tech.electricity ? 1 : 0;
   }
   highlight(map) { this.mark = map; this.terrain.highlight(map); }

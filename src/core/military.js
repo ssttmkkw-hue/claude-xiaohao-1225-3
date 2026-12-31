@@ -103,20 +103,20 @@ export function battle(g, a, i) {
     if (ct.hp <= 0) { if (!lost && !naval(a)) { won = true; capture(g, a, ct); } else ct.hp = 1; }
   } else { won = hurt(g, foe.army, give); dead = hurt(g, a, take); if (!dead) for (const c of a.co) c.xp = Math.min(6, c.xp + (won ? 1 : 0.5)); if (won && !dead && !naval(a) && isLand(S.tiles[i])) { a.at = i; g.reveal(g, a.civ, i, 2); g.arrive(g, a); } if (won) S.civs[a.civ].stat.won++; }
   rec.won = won; rec.dead = dead; const D = g.dip(g, a.civ, dci); D.ws = D.ws || 0; const s = a.civ < dci ? 1 : -1; D.ws += s * ((won ? 8 : 0) - (dead ? 8 : 0) + (give - take) * 0.08 + (won && foe.city ? 20 : 0));
-  const pl = S.player; if (dci === pl) g.note(g, pl, 'war', foe.city ? `${S.civs[a.civ].name}进攻了${foe.city.name}！` : `${S.civs[a.civ].name}进攻了你的军队。`, i, 'battle'); else if (a.civ === pl) g.note(g, pl, 'war', dead ? '你的军队在进攻中覆没了。' : won ? (foe.city ? '' : '胜利！敌军已被击溃。') : '敌人守住了，但已被削弱。', i, 'battle');
+  g.note(g, dci, 'war', foe.city ? `${S.civs[a.civ].name}进攻了${foe.city.name}！` : `${S.civs[a.civ].name}进攻了你的军队。`, i, 'battle'); g.note(g, a.civ, 'war', dead ? '你的军队在进攻中覆没了。' : won ? (foe.city ? '' : '胜利！敌军已被击溃。') : '敌人守住了，但已被削弱。', i, 'battle');
   g.stamp++; return { ...p, won, dead };
 }
 
 export function capture(g, a, city) {
-  const S = g.s, from = city.civ, to = a.civ, V = S.civs[from], pl = S.player;
-  const mercy = from === pl && (S.diff === 'relaxed' || citiesOf(g, pl).length === 1);
+  const S = g.s, from = city.civ, to = a.civ, V = S.civs[from], W = S.civs[to];
+  const mercy = !V.ai && ((S.diff === 'relaxed' && W.ai) || citiesOf(g, from).length === 1);
   if (mercy) { // the player always gets to rebuild
-    const pay = Math.round(V.gold * 0.35); V.gold -= pay; S.civs[to].gold += pay; city.hp = 35; g.peace(g, from, to, 18); g.note(g, pl, 'war', `${city.name}被攻破，敌人收下 ${pay} 金币后撤军。城市还是你的，可以重建。`, city.at); return;
+    const pay = Math.round(V.gold * 0.35); V.gold -= pay; S.civs[to].gold += pay; city.hp = 35; g.peace(g, from, to, 18); g.note(g, to, 'war', `${V.name}交出 ${pay} 金币求和，${city.name}仍归他们。`, city.at); g.note(g, from, 'war', `${city.name}被攻破，敌人收下 ${pay} 金币后撤军。城市还是你的，可以重建。`, city.at); return;
   }
   for (const x of armyList(g)) if (x.at === city.at && x.civ === from) removeUnit(g, x);
-  if (to === pl) S.inbox.push({ id: 'captured', city: city.id, from });
+  if (!W.ai) g.desk(to).inbox.push({ id: 'captured', city: city.id, from });
   transferCity(g, city, to); city.hp = 40; city.pop = Math.max(1, city.pop - 1); a.at = city.at; emit(g, 'move', { id: a.id, path: [city.at] });
-  g.note(g, pl, 'war', to === pl ? `你占领了${city.name}。` : `${S.civs[to].name}从${V.name}手中夺取了${city.name}。`, city.at); S.civs[to].stat.captured++;
+  g.humans.forEach(p => g.note(g, p, 'war', to === p ? `你占领了${city.name}。` : `${W.name}从${V.name}手中夺取了${city.name}。`, city.at)); S.civs[to].stat.captured++;
   // Wars are fought over something, not to extinction: on gentler settings a captured city usually settles the matter
   if (S.civs[to].ai && S.civs[from].alive && g.rnd() < (S.diff === 'strategic' ? 0.45 : 0.85)) g.peace(g, from, to, 20);
 }
@@ -125,7 +125,7 @@ export function transferCity(g, city, to) {
   for (const i of g.grid.ring(city.at, RULES.borderRadius + 1)) if (S.tiles[i].c === city.id) S.tiles[i].o = to;
   for (const w of city.w) { S.wonders[w] = to; S.civs[from].wonders = S.civs[from].wonders.filter(x => x !== w); S.civs[to].wonders.push(w); }
   g.reveal(g, to, city.at, 3); dirty(g); g.stamp++; g.mapVer++; S.civs[to].roadsDirty = 1; const left = citiesOf(g, from);
-  if (!left.length) { S.civs[from].alive = false; for (const x of armiesOf(g, from)) removeUnit(g, x); g.note(g, S.player, 'dip', `${S.civs[from].name}已经灭亡。`, city.at); } else if (!left.some(c => c.cap)) left.sort((a, b) => b.pop - a.pop)[0].cap = true;
+  if (!left.length) { S.civs[from].alive = false; for (const x of armiesOf(g, from)) removeUnit(g, x); g.herald('dip', `${S.civs[from].name}已经灭亡。`, city.at); } else if (!left.some(c => c.cap)) left.sort((a, b) => b.pop - a.pop)[0].cap = true;
 }
 export function heal(g, a) { if (a.k !== 'army') return; const t = g.s.tiles[a.at], r = (cityAt(g, a.at) ? 22 : t.o === a.civ ? 14 : 7) + (a.fort ? 6 : 0); if (!a.atk) for (const c of a.co) c.hp = Math.min(100, c.hp + r); a.atk = 0; }
 export const militaryPower = (g, ci) => armiesOf(g, ci).reduce((s, a) => s + (a.k === 'army' ? armyPower(g, a) : 0), 0) + citiesOf(g, ci).length * 4;
