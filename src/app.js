@@ -39,7 +39,7 @@ export class App {
   battleDone(e) { if (this.menu) return; this.hud.battleDone(e); this.refresh(); }
 
   endTurn(force) {
-    if (this.menu || this.view.life.active) return; const g = this.g, n = force ? null : this.nextUp(); if (n) return this.attend(n); this.audio.cue('turn'); this.hud.closeModal(); g.endTurn(); this.drain(); this.autosave(); if (this.sel && this.sel.k !== 'city') { const a = this.sel.k === 'army' && g.s.armies[this.sel.id]; if (!a || !(a.mp > 0) || a.path.length) this.sel = null; } this.refresh(); this.hud.turn(); const q = g.pending()[0]; if (q && q.k === 'event') this.attend(q);
+    if (this.menu || this.view.life.active) return; const g = this.g, n = force ? null : this.nextUp(); if (n) return this.attend(n); this.audio.cue('turn'); this.hud.closeModal(); g.endTurn(); this.drain(); this.autosave(); if (this.sel && this.sel.k !== 'city') { const a = this.sel.k === 'army' && g.s.armies[this.sel.id]; if (!a || !(a.mp > 0) || a.path.length) this.sel = null; } this.refresh(); this.hud.turn(); const q = g.pending()[0]; if (q && q.k === 'event' && this.hud.modal.dataset.k !== 'win') this.attend(q);
   }
   /** The decision to show next. One that is already open in front of the player steps back in the queue. */
   nextUp() { const p = this.g.pending(), here = x => x.k === 'unit' && this.sel && this.sel.k === 'army' && this.sel.id === x.id; return p.find(x => !here(x)) || null; }
@@ -60,7 +60,7 @@ export class App {
     else if (this.sel) { if (this.sel.k === 'army') { const a = g.s.armies[this.sel.id]; if (a) { if (a.civ === 0) { this.reach = this.reachable(a); for (const [i, c] of this.reach) M.set(i, c); for (const i of a.path) M.set(i, 5); if (this.hoverPath) for (const i of this.hoverPath) M.set(i, M.get(i) === 2 ? 2 : 5); } M.set(a.at, 3); } } else if (this.sel.k === 'tile') M.set(this.sel.i, 3); else if (this.sel.k === 'city') { const c = g.s.cities[this.sel.id]; if (c && c.civ === 0 && this.hud.showWork) for (const i of Eco.cityYield(g, c).worked) M.set(i, 5); } } this.view.highlight(M.size ? M : null);
   }
   startSettle() {
-    const g = this.g, T = g.s.tiles, ok = [], sc = []; for (let i = 0; i < T.length; i++) if (T[i].ex & 1 && !Eco.canSettle(g, i, 0)) { const near = Eco.citiesOf(g, 0).some(c => g.grid.dist(c.at, i) <= 10); if (!near && !g.s.sandbox.free) continue; ok.push(i); sc.push([Eco.siteScore(g, i, 0) - 0.55 * Math.min(...Eco.citiesOf(g, 0).map(c => g.grid.dist(c.at, i)), 20), i]); }
+    const g = this.g, T = g.s.tiles, ok = [], sc = [], R = g.settleReach(0); for (let i = 0; i < T.length; i++) if (T[i].ex & 1 && (g.s.sandbox.free || R.has(i)) && !Eco.canSettle(g, i, 0)) { const near = Eco.citiesOf(g, 0).some(c => g.grid.dist(c.at, i) <= 10); if (!near && !g.s.sandbox.free) continue; ok.push(i); sc.push([Eco.siteScore(g, i, 0) - 0.55 * Math.min(...Eco.citiesOf(g, 0).map(c => g.grid.dist(c.at, i)), 20), i]); }
     sc.sort((a, b) => b[0] - a[0]); const best = []; for (const [, i] of sc) { if (best.length >= 3) break; if (best.every(j => g.grid.dist(i, j) > 3)) best.push(i); } this.sites = { ok, best }; this.sel = null; this.mode = 'settle'; this.site = null; this.hud.close(); if (best.length) { this.focus(best[0], 12); this.site = best[0]; } this.marks(); this.hud.refresh();
   }
 
@@ -70,7 +70,7 @@ export class App {
     if (i >= 0 && this.sel && this.sel.k === 'army') { const a = g.s.armies[this.sel.id]; if (a && a.civ === 0 && i !== a.at) { const e = a.k === 'army' && g.s.tiles[i].ex & 1 && Mil.enemyAt(g, 0, i); if (e && this.reach && this.reach.get(i) === 2) info = { attack: i }; else { const p = Mil.pathFor(g, a, i); if (p) { this.hoverPath = p; info = { turns: this.reach && this.reach.has(i) ? 1 : Mil.turnsFor(g, a, p) }; } else info = { no: 1 }; } } this.marks(); } this.hud.hover(i, info);
   }
   tap(i, alt) {
-    if (this.menu || i < 0) return; const g = this.g, t = g.s.tiles[i], seen = t.ex & 1; if (this.mode === 'settle') { const why = Eco.canSettle(g, i, 0); if (!seen) return this.hud.toast({ k: 'info', x: 'Nobody has mapped that place yet.' }); if (why) return this.hud.toast({ k: 'info', x: why }); this.site = i; this.marks(); this.hud.refresh(); this.audio.cue('select'); return; }
+    if (this.menu || i < 0) return; const g = this.g, t = g.s.tiles[i], seen = t.ex & 1; if (this.mode === 'settle') { const why = Eco.canSettle(g, i, 0); if (!seen) return this.hud.toast({ k: 'info', x: '那里还没有人探明过。' }); if (why) return this.hud.toast({ k: 'info', x: why }); this.site = i; this.marks(); this.hud.refresh(); this.audio.cue('select'); return; }
     const own = Object.values(g.s.armies).filter(a => a.at === i && a.civ === 0), cur = this.sel && this.sel.k === 'army' && g.s.armies[this.sel.id];
     if (cur && cur.civ === 0 && cur.at !== i) { const e = cur.k === 'army' && seen && Mil.enemyAt(g, 0, i); if (e) return this.hud.askBattle(cur, i, e); const mate = own.find(a => a.k === 'army' && cur.k === 'army' && a.co.length + cur.co.length <= 4 && Mil.naval(a) === Mil.naval(cur)); const c = seen && Mil.cityAt(g, i); if ((alt || !own.length || mate) && !(c && c.civ !== 0)) { if (!alt && !this.reach.has(i) && c && c.civ === 0) return this.select({ k: 'city', id: c.id }); return this.order(cur, i); } }
     if (alt) return this.cancel(); if (!seen) return this.select({ k: 'tile', i });

@@ -13,7 +13,7 @@ export const avgHp = a => (a.co && a.co.length ? a.co.reduce((s, c) => s + c.hp,
 
 export function newUnit(g, ci, k, at, co) {
   const a = { id: g.s.nid++, civ: ci, k, at, co: co || [], mp: 0, path: [], goal: -1, fort: 0, auto: 0, atk: 0, name: '' }; g.s.armies[a.id] = a;
-  if (k === 'army') { const cap = capitalOf(g, ci), n = ++g.s.civs[ci].stat.raised; a.name = `${cap ? cap.name : g.s.civs[ci].name} ${['Guard', 'Lances', 'Company', 'Vanguard', 'Watch', 'Banner', 'Wardens', 'Column'][n % 8]}`; }
+  if (k === 'army') { const cap = capitalOf(g, ci), n = ++g.s.civs[ci].stat.raised; a.name = `${cap ? cap.name : g.s.civs[ci].name} ${['卫队', '枪骑队', '军团', '先锋', '守望队', '旗队', '护卫', '纵队'][n % 8]}`; }
   a.mp = maxMp(g, a); emit(g, 'spawn', { id: a.id, at }); return a;
 }
 export function raise(g, city, type) {
@@ -71,7 +71,7 @@ export function armyPower(g, a, o = {}) {
   const c = g.s.civs[a.civ], fx = civFx(g, a.civ), at = o.tile === undefined ? a.at : o.tile, t = g.s.tiles[at], kinds = new Set(); let p = 0;
   for (const u of a.co) { kinds.add(u.t); let v = companyPower(g, a.civ, u.t) * (0.35 + 0.65 * u.hp / 100) * (1 + u.xp * 0.05); if (o.city) v *= u.t === 'sie' ? 3 : u.t === 'cav' ? 0.75 : 1; else if (u.t === 'cav' && !t.e && !t.f) v *= 1.15; if (u.t === 'nav' && isLand(t)) v *= 0.85; if (u.t !== 'nav' && !isLand(g.s.tiles[a.at])) v *= 0.4; p += v; }
   p *= 1 + (kinds.size - 1) * 0.08; p *= 1 + ((o.attack ? fx.atk : fx.def) || 0) / 100;
-  if (!o.attack) { if (t.e === 1) p *= 1.2; if (t.f && t.f !== 'oasis') p *= 1.12; if (a.fort) p *= 1.2; if (o.river) p *= 1.15; }
+  if (!o.attack) { if (t.e === 1) p *= 1.2; if (t.f && t.f !== 'oasis') p *= 1.12; if (a.fort) p *= 1.25; if (o.river) p *= 1.15; }
   if (!c.ai) p *= o.attack ? 1 : DIFFICULTY[g.s.diff].defend; return p;
 }
 export function cityPower(g, city, withArmy = true) {
@@ -85,9 +85,9 @@ export function preview(g, a, i) {
   const A = armyPower(g, a, { attack: 1, tile: i, city: !!foe.city }), D = foe.city ? cityPower(g, foe.city) : armyPower(g, foe.army, { river }), r = A / Math.max(1, D);
   const arc = a.co.filter(c => c.t === 'arc' || c.t === 'sie').length / a.co.length, give = clamp((foe.city ? 27 : 36) * Math.pow(r, 0.9), 5, 100), take = clamp((foe.city ? 24 : 30) / Math.pow(r, 0.9) * (1 - arc * 0.33), 3, 100);
   const hp = foe.city ? foe.city.hp : avgHp(foe.army), my = avgHp(a), notes = [];
-  if (foe.city) { if (foe.city.b.walls) notes.push('City walls'); if (a.co.some(c => c.t === 'sie')) notes.push('Your siege engines ×3'); } else { const t = g.s.tiles[i]; if (t.e === 1) notes.push('They hold a hill'); if (t.f && t.f !== 'oasis') notes.push('They hold a forest'); if (foe.army.fort) notes.push('They are dug in'); if (river) notes.push('Attack across a river'); }
-  if (new Set(a.co.map(c => c.t)).size > 1) notes.push('Combined arms');
-  const verdict = give >= hp && take < my ? 'Decisive victory' : r > 1.25 ? 'In your favour' : r > 0.85 ? 'Even fight' : take >= my ? 'Likely disaster' : 'Costly attack';
+  if (foe.city) { if (foe.city.b.walls) notes.push('对方有城墙'); if (a.co.some(c => c.t === 'sie')) notes.push('你的攻城器械 ×3'); } else { const t = g.s.tiles[i]; if (t.e === 1) notes.push('对方占据山丘'); if (t.f && t.f !== 'oasis') notes.push('对方占据树林'); if (foe.army.fort) notes.push('对方已驻守'); if (river) notes.push('隔河进攻'); }
+  if (new Set(a.co.map(c => c.t)).size > 1) notes.push('兵种搭配');
+  const verdict = give >= hp && take < my ? '大胜' : r > 1.25 ? '对你有利' : r > 0.85 ? '势均力敌' : take >= my ? '很可能全军覆没' : '代价很大';
   return { A: Math.round(A), D: Math.round(D), give: Math.round(give), take: Math.round(take), hp: Math.round(hp), my: Math.round(my), r, verdict, notes, foe };
 }
 const hurt = (g, a, dmg) => { for (const c of a.co) c.hp -= dmg * (0.85 + g.rnd() * 0.3); a.co = a.co.filter(c => c.hp > 1); if (!a.co.length) { removeUnit(g, a); return true; } return false; };
@@ -103,7 +103,7 @@ export function battle(g, a, i) {
     if (ct.hp <= 0) { if (!lost && !naval(a)) { won = true; capture(g, a, ct); } else ct.hp = 1; }
   } else { won = hurt(g, foe.army, give); dead = hurt(g, a, take); if (!dead) for (const c of a.co) c.xp = Math.min(6, c.xp + (won ? 1 : 0.5)); if (won && !dead && !naval(a) && isLand(S.tiles[i])) { a.at = i; g.reveal(g, a.civ, i, 2); g.arrive(g, a); } if (won) S.civs[a.civ].stat.won++; }
   rec.won = won; rec.dead = dead; const D = g.dip(g, a.civ, dci); D.ws = D.ws || 0; const s = a.civ < dci ? 1 : -1; D.ws += s * ((won ? 8 : 0) - (dead ? 8 : 0) + (give - take) * 0.08 + (won && foe.city ? 20 : 0));
-  const pl = S.player; if (dci === pl) g.note(g, pl, 'war', foe.city ? `${S.civs[a.civ].name} attacked ${foe.city.name}!` : `${S.civs[a.civ].name} attacked your army.`, i); else if (a.civ === pl) g.note(g, pl, 'war', dead ? 'Your army was lost in the attack.' : won ? (foe.city ? '' : 'Victory! The enemy army is broken.') : 'The enemy holds, but is weakened.', i);
+  const pl = S.player; if (dci === pl) g.note(g, pl, 'war', foe.city ? `${S.civs[a.civ].name}进攻了${foe.city.name}！` : `${S.civs[a.civ].name}进攻了你的军队。`, i, 'battle'); else if (a.civ === pl) g.note(g, pl, 'war', dead ? '你的军队在进攻中覆没了。' : won ? (foe.city ? '' : '胜利！敌军已被击溃。') : '敌人守住了，但已被削弱。', i, 'battle');
   g.stamp++; return { ...p, won, dead };
 }
 
@@ -111,12 +111,12 @@ export function capture(g, a, city) {
   const S = g.s, from = city.civ, to = a.civ, V = S.civs[from], pl = S.player;
   const mercy = from === pl && (S.diff === 'relaxed' || citiesOf(g, pl).length === 1);
   if (mercy) { // the player always gets to rebuild
-    const pay = Math.round(V.gold * 0.35); V.gold -= pay; S.civs[to].gold += pay; city.hp = 35; g.peace(g, from, to, 18); g.note(g, pl, 'war', `${city.name} was overrun, but the enemy accepted ${pay} gold and went home. You can rebuild.`, city.at); return;
+    const pay = Math.round(V.gold * 0.35); V.gold -= pay; S.civs[to].gold += pay; city.hp = 35; g.peace(g, from, to, 18); g.note(g, pl, 'war', `${city.name}被攻破，敌人收下 ${pay} 金币后撤军。城市还是你的，可以重建。`, city.at); return;
   }
   for (const x of armyList(g)) if (x.at === city.at && x.civ === from) removeUnit(g, x);
   if (to === pl) S.inbox.push({ id: 'captured', city: city.id, from });
   transferCity(g, city, to); city.hp = 40; city.pop = Math.max(1, city.pop - 1); a.at = city.at; emit(g, 'move', { id: a.id, path: [city.at] });
-  g.note(g, pl, 'war', to === pl ? `You have taken ${city.name}.` : `${S.civs[to].name} captured ${city.name} from ${V.name}.`, city.at); S.civs[to].stat.captured++;
+  g.note(g, pl, 'war', to === pl ? `你占领了${city.name}。` : `${S.civs[to].name}从${V.name}手中夺取了${city.name}。`, city.at); S.civs[to].stat.captured++;
   // Wars are fought over something, not to extinction: on gentler settings a captured city usually settles the matter
   if (S.civs[to].ai && S.civs[from].alive && g.rnd() < (S.diff === 'strategic' ? 0.45 : 0.85)) g.peace(g, from, to, 20);
 }
@@ -125,7 +125,7 @@ export function transferCity(g, city, to) {
   for (const i of g.grid.ring(city.at, RULES.borderRadius + 1)) if (S.tiles[i].c === city.id) S.tiles[i].o = to;
   for (const w of city.w) { S.wonders[w] = to; S.civs[from].wonders = S.civs[from].wonders.filter(x => x !== w); S.civs[to].wonders.push(w); }
   g.reveal(g, to, city.at, 3); dirty(g); g.stamp++; g.mapVer++; S.civs[to].roadsDirty = 1; const left = citiesOf(g, from);
-  if (!left.length) { S.civs[from].alive = false; for (const x of armiesOf(g, from)) removeUnit(g, x); g.note(g, S.player, 'dip', `${S.civs[from].name} is no more.`, city.at); } else if (!left.some(c => c.cap)) left.sort((a, b) => b.pop - a.pop)[0].cap = true;
+  if (!left.length) { S.civs[from].alive = false; for (const x of armiesOf(g, from)) removeUnit(g, x); g.note(g, S.player, 'dip', `${S.civs[from].name}已经灭亡。`, city.at); } else if (!left.some(c => c.cap)) left.sort((a, b) => b.pop - a.pop)[0].cap = true;
 }
-export function heal(g, a) { if (a.k !== 'army') return; const t = g.s.tiles[a.at], r = cityAt(g, a.at) ? 22 : t.o === a.civ ? 14 : 7; if (!a.atk) for (const c of a.co) c.hp = Math.min(100, c.hp + r); a.atk = 0; }
+export function heal(g, a) { if (a.k !== 'army') return; const t = g.s.tiles[a.at], r = (cityAt(g, a.at) ? 22 : t.o === a.civ ? 14 : 7) + (a.fort ? 6 : 0); if (!a.atk) for (const c of a.co) c.hp = Math.min(100, c.hp + r); a.atk = 0; }
 export const militaryPower = (g, ci) => armiesOf(g, ci).reduce((s, a) => s + (a.k === 'army' ? armyPower(g, a) : 0), 0) + citiesOf(g, ci).length * 4;

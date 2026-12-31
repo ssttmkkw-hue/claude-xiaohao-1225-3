@@ -2,27 +2,27 @@
 import { makeGrid, makeNoise, makeRng, clamp, smooth, Heap } from './util.js';
 
 export const WORLD_TYPES = {
-  continent: { name: 'Great continent', desc: 'One broad landmass ringed by sea', land: 0.6, freq: 0.1, blobs: 1, mount: 0.09, wet: 0, rivers: 26 },
-  continents: { name: 'Sister continents', desc: 'Two or three lands divided by straits', land: 0.52, freq: 0.11, blobs: 3, mount: 0.09, wet: 0, rivers: 26 },
-  islands: { name: 'Archipelago', desc: 'Scattered islands and warm shallows', land: 0.42, freq: 0.2, blobs: 0, mount: 0.06, wet: 0.08, rivers: 34 },
-  mountains: { name: 'Mountain kingdoms', desc: 'High ranges, hidden valleys, few passes', land: 0.66, freq: 0.12, blobs: 1, mount: 0.19, wet: 0, rivers: 20 },
-  rivers: { name: 'River valleys', desc: 'Lush lowlands threaded with rivers', land: 0.66, freq: 0.1, blobs: 1, mount: 0.07, wet: 0.12, rivers: 13 },
-  mixed: { name: 'Surprise me', desc: 'A little of everything', land: 0.55, freq: 0.13, blobs: 2, mount: 0.1, wet: 0.03, rivers: 22 },
+  continent: { name: '大陆', desc: '一整块大陆，四面环海。不用操心航海，适合第一局', land: 0.6, freq: 0.1, blobs: 1, mount: 0.09, wet: 0, rivers: 26 },
+  continents: { name: '姐妹大陆', desc: '两三块陆地，隔着海峡', land: 0.52, freq: 0.11, blobs: 3, mount: 0.09, wet: 0, rivers: 26 },
+  islands: { name: '群岛', desc: '散落的岛屿与温暖浅海', land: 0.42, freq: 0.2, blobs: 0, mount: 0.06, wet: 0.08, rivers: 34 },
+  mountains: { name: '群山王国', desc: '高耸山脉、隐蔽山谷、少数隘口', land: 0.66, freq: 0.12, blobs: 1, mount: 0.19, wet: 0, rivers: 20 },
+  rivers: { name: '河谷', desc: '河流纵横的富饶低地', land: 0.66, freq: 0.1, blobs: 1, mount: 0.07, wet: 0.12, rivers: 13 },
+  mixed: { name: '给我惊喜', desc: '什么都有一点', land: 0.55, freq: 0.13, blobs: 2, mount: 0.1, wet: 0.03, rivers: 22 },
 };
 /** Natural wonders. `on` says where one can stand; those without it arrive only through a story. */
 const dry = t => t.t !== 'ocean' && t.t !== 'coast' && t.e !== 2 && t.f !== 'oasis', cold = t => t.t === 'snow' || t.t === 'tundra';
 export const LANDMARKS = {
-  eldertree: { name: 'The Elder Tree', y: [1, 0, 0, 0, 3], desc: 'A tree older than every calendar.', on: t => dry(t) && !cold(t) && t.t !== 'desert' },
-  arch: { name: 'The Sky Arch', y: [0, 1, 0, 1, 2], desc: 'Wind has carved a doorway in the rock.', on: dry },
-  springs: { name: 'The Painted Springs', y: [2, 0, 1, 0, 1], desc: 'Warm terraces of coloured water.', on: dry },
-  crystals: { name: 'The Singing Crystals', y: [0, 0, 1, 3, 0], desc: 'They hum when the wind turns north.', on: dry },
-  volcano: { name: 'The Sleeping Mountain', y: [1, 2, 0, 2, 0], desc: 'It mutters, smokes, and turns over in its sleep.', on: t => dry(t) && t.t !== 'snow' },
-  lilies: { name: 'The Lily Mere', y: [2, 0, 0, 0, 3], desc: 'Leaves broad enough to carry a child across the water.', on: t => dry(t) && (t.t === 'grass' || t.f === 'jungle') },
-  giant: { name: 'The Old Giant', y: [0, 0, 1, 2, 2], desc: 'Ribs like a cathedral. Nobody agrees on what it was.', on: t => dry(t) && !t.f },
-  caps: { name: 'The Lantern Caps', y: [1, 0, 0, 2, 1], desc: 'Mushrooms taller than a house. They glow after dark.', on: t => dry(t) && !cold(t) && (t.f || t.t === 'grass') },
-  icefall: { name: 'The Blue Cathedral', y: [0, 0, 0, 2, 3], desc: 'Spires of old ice, blue all the way through.', on: t => dry(t) && cold(t) },
-  reef: { name: 'The Coral Garden', y: [2, 0, 2, 0, 2], desc: 'Every colour there is, just under the surface.', on: t => t.t === 'coast' && !t.res, sea: 1 },
-  gifttree: { name: 'The Gift Tree', y: [1, 0, 1, 0, 2], desc: 'It grew from a stranger’s seed, and nobody can name the fruit.' },
+  eldertree: { name: '古树', y: [1, 0, 0, 0, 3], desc: '比所有历法都古老的一棵树。', on: t => dry(t) && !cold(t) && t.t !== 'desert' },
+  arch: { name: '天空拱门', y: [0, 1, 0, 1, 2], desc: '风在岩石上刻出一道门。', on: dry },
+  springs: { name: '彩泉', y: [2, 0, 1, 0, 1], desc: '色彩斑斓的温暖梯池。', on: dry },
+  crystals: { name: '歌唱水晶', y: [0, 0, 1, 3, 0], desc: '风转向北时，它们会哼唱。', on: dry },
+  volcano: { name: '沉睡之山', y: [1, 2, 0, 2, 0], desc: '它咕哝、冒烟，睡梦中翻身。', on: t => dry(t) && t.t !== 'snow' },
+  lilies: { name: '睡莲湖', y: [2, 0, 0, 0, 3], desc: '莲叶宽得能载着孩子过水。', on: t => dry(t) && (t.t === 'grass' || t.f === 'jungle') },
+  giant: { name: '远古巨兽', y: [0, 0, 1, 2, 2], desc: '肋骨像大教堂。没人说得清它是什么。', on: t => dry(t) && !t.f },
+  caps: { name: '灯笼菇', y: [1, 0, 0, 2, 1], desc: '比房子还高的蘑菇，天黑后会发光。', on: t => dry(t) && !cold(t) && (t.f || t.t === 'grass') },
+  icefall: { name: '蓝色教堂', y: [0, 0, 0, 2, 3], desc: '古老的冰塔，从里到外都是蓝的。', on: t => dry(t) && cold(t) },
+  reef: { name: '珊瑚花园', y: [2, 0, 2, 0, 2], desc: '水面之下，什么颜色都有。', on: t => t.t === 'coast' && !t.res, sea: 1 },
+  gifttree: { name: '奇异果树', y: [1, 0, 1, 0, 2], desc: '从陌生人的种子里长出来，没人叫得出果子的名字。' },
 };
 const RES = {
   wheat: { on: t => (t.t === 'grass' || t.t === 'plains') && !t.e && !t.f, w: 9 },

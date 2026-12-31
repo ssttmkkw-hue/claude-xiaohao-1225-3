@@ -107,7 +107,7 @@ export function projectCost(g, city, p) {
   return 0;
 }
 export const buyCost = (g, city, p) => Math.round(Math.max(0, projectCost(g, city, p) - city.ps) * 2.8 + 12);
-export const projName = p => p.k === 'b' ? BLD[p.id].name : p.k === 'w' ? WON[p.id].name : p.k === 'u' ? COMPANIES[p.id].name : p.k === 's' ? 'Settlers' : WORKS[p.id].name;
+export const projName = p => p.k === 'b' ? BLD[p.id].name : p.k === 'w' ? WON[p.id].name : p.k === 'u' ? COMPANIES[p.id].name : p.k === 's' ? '开拓者' : WORKS[p.id].name;
 export const armyCap = (g, ci) => 3 + citiesOf(g, ci).length * 2 + citiesOf(g, ci).filter(c => c.b.barracks).length;
 export const companyCount = (g, ci) => armiesOf(g, ci).reduce((s, a) => s + (a.k === 'army' ? a.co.length : 0), 0);
 
@@ -192,9 +192,9 @@ export function completeProject(g, city, p) {
   const c = g.s.civs[city.civ];
   if (p.k === 'b') { city.b[p.id] = g.s.turn; c.stat.built++; }
   else if (p.k === 'w') { const at = wonderSite(g, city, WON[p.id].coast); clearFor(g, at); g.s.tiles[at].w = p.id; if (g.s.tiles[at].u >= 0) { g.s.tiles[at].u = -1; city.urb = city.urb.filter(x => x !== at); } city.w.push(p.id); c.wonders.push(p.id); g.s.wonders[p.id] = city.civ; c.stat.wonders++; }
-  else if (p.k === 's') { c.charters++; if (city.pop > 1) city.pop--; }
+  else if (p.k === 's') { c.charters++; c.waitSettle = 0; if (city.pop > 1) city.pop--; }
   else if (p.k === 'u') g.raise(g, city, p.id);
-  dirty(g, city.civ); g.stamp++; emit(g, 'built', { city: city.id, p, civ: city.civ }); g.note(g, city.civ, p.k === 'w' ? 'wonder' : p.k === 'u' ? 'army' : 'build', p.k === 's' ? `${city.name} has outfitted settlers. Choose where they should go.` : p.k === 'u' ? `${city.name} has raised ${COMPANIES[p.id].name.toLowerCase()}.` : `${city.name} completed the ${projName(p).replace(/^The /, '')}.`, city.at, p);
+  dirty(g, city.civ); g.stamp++; emit(g, 'built', { city: city.id, p, civ: city.civ }); g.note(g, city.civ, p.k === 'w' ? 'wonder' : p.k === 'u' ? 'army' : 'build', p.k === 's' ? `${city.name}的开拓者整装待发，选个地方建城吧。` : p.k === 'u' ? `${city.name}组建了一支${COMPANIES[p.id].name}。` : `${city.name}建成了${projName(p)}。`, city.at, p);
 }
 
 export function cityTurn(g, city) {
@@ -265,8 +265,8 @@ export function updateRoutes(g) {
 }
 export const settleCost = (g, ci) => Math.round((50 + citiesOf(g, ci).length * 18 + Math.pow(citiesOf(g, ci).length, 2) * 5) * Math.sqrt(pace(g)) * (1 - (civFx(g, ci).settle || 0) / 100));
 export function canSettle(g, i, ci) {
-  const t = g.s.tiles[i]; if (!isLand(t)) return 'Settlers need dry land.'; if (t.e === 2) return 'Too steep to settle.'; if (t.w || t.lm) return 'This place is already special.'; if (t.v) return 'A free village lives here.'; if (t.o >= 0 && t.o !== ci) return 'This land belongs to another people.';
-  const gap = !g.s.civs[ci].ai && g.s.sandbox.free ? 2 : RULES.cityGap; for (const c of cityList(g)) if (g.grid.dist(c.at, i) < gap) return `Too close to ${c.name}.`; for (const v of g.s.villages) if (v.join < 0 && g.grid.dist(v.at, i) < 3) return `Too close to ${v.name}.`; for (const a of armyList(g)) if (a.k === 'settlers' && a.civ !== ci && a.goal === i) return 'Others are already on their way.'; return '';
+  const t = g.s.tiles[i]; if (!isLand(t)) return '开拓者需要陆地。'; if (t.e === 2) return '太陡了，没法建城。'; if (t.w || t.lm) return '这个地方已经另有用途。'; if (t.v) return '这里住着一个自由村落。'; if (t.o >= 0 && t.o !== ci) return '这片土地属于别的文明。';
+  const gap = !g.s.civs[ci].ai && g.s.sandbox.free ? 2 : RULES.cityGap; for (const c of cityList(g)) if (g.grid.dist(c.at, i) < gap) return `离${c.name}太近（至少隔 4 格）。`; for (const v of g.s.villages) if (v.join < 0 && g.grid.dist(v.at, i) < 3) return `离${v.name}太近（至少隔 4 格）。`; for (const a of armyList(g)) if (a.k === 'settlers' && a.civ !== ci && a.goal === i) return '别人已经在来的路上了。'; return '';
 }
 export function siteScore(g, i, ci) {
   let v = 0; for (const j of g.grid.ring(i, 2)) { const t = g.s.tiles[j]; if (t.o >= 0 && t.o !== ci) { v -= 1; continue; } if (t.o === ci) continue; const y = tileYield(g, j, ci), w = g.grid.dist(i, j) < 2 ? 1 : 0.6; v += (y[0] * 1.1 + y[1] + y[2] * 0.6 + y[3] + y[4]) * w + (t.res ? 1 : 0) + (t.lm ? 2 : 0); } if (coastal(g, i)) v += 3; if (g.s.tiles[i].rv) v += 2; return v;
