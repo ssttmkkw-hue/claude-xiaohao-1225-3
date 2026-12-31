@@ -46,7 +46,7 @@ export class App {
   battleDone(e) { if (this.menu) return; this.hud.battleDone(e); this.refresh(); }
 
   endTurn(force) {
-    if (this.waiting) return this.seated(); if (this.menu || this.view.life.active) return; const g = this.g, n = force ? null : this.nextUp(); if (n) return this.attend(n);
+    if (this.waiting) return this.seated(); if (this.menu || this.view.life.active) return; const g = this.g, n = force ? null : this.nextUp(); if (n) return this.attend(n); this.view.life.hurry();
     if (g.humans.length > 1) { const { x, z, d, yaw } = this.stage.goal; this.cams[g.pl] = { x, z, d, yaw }; g.pass(); g.out.length = 0; this.changeSeats(); this.autosave(); return; }
     this.audio.cue('turn'); this.hud.closeModal(); g.endTurn(); this.drain(); this.autosave(); if (this.sel && this.sel.k !== 'city') { const a = this.sel.k === 'army' && g.s.armies[this.sel.id]; if (!a || !(a.mp > 0) || a.path.length) this.sel = null; } this.refresh(); this.hud.turn(); const q = g.pending()[0]; if (q && q.k === 'event' && this.hud.modal.dataset.k !== 'win') this.attend(q);
   }

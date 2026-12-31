@@ -28,14 +28,14 @@ Cities run themselves. You choose what they care about, where new ones stand, wh
 
 - 36 technologies in 4 eras and 5 branches. Pick a distant one and your scholars find the way.
 - 28 buildings, 17 wonders, 8 governments, and 19 traditions of which you can keep 8.
-- 10 rival peoples with their own temperaments, up to 5 in one world. The diplomacy panel shows exactly why they like or dislike you, and you are warned when one of them gathers troops at your border.
+- 10 rival peoples with their own temperaments, up to 5 in one world. The diplomacy panel shows exactly why they like or dislike you, and you are warned when one of them gathers troops at your border. Above the gentle difficulty they also lean towards a victory of their own.
 - Hot-seat multiplayer for 2 to 4 people on one device. A curtain hides the table while it changes hands; every player has their own map, letters and diary, and offers between players are answered by the other person.
 - 6 kinds of army company, up to 4 fighting together, with a preview before every battle.
 - Four seasons, each with one small gift, and the snow, blossom and falling leaves that go with them. The menu can hold the year at the season you like best.
 - 11 natural wonders to find, and free villages to befriend. Friends share their craft, and old friends may join you.
 - An aim for every age, chosen from three. It cannot be failed and its reward is for good.
 - Notable people who settle in your cities, or leave you one great work.
-- 54 illustrated events and letters, some of which come back years later, 6 optional goals, and play never has to stop.
+- 56 illustrated events and letters, some of which come back years later, 6 optional goals, and play never has to stop.
 - 6 tales: worlds that begin with a story told in three parts, such as *The Last Winter* and *The Old Road*.
 - 3 modes: Quick, Standard and Endless sandbox. 6 kinds of world, any seed.
 

@@ -115,6 +115,9 @@ export class Life {
     if (v.d < 24) for (const f of T.falls) if (this.near(f[0], f[2]) && T.shown(f[0], f[2])) for (let k = 0; k < 4; k++) { const u = (t * 0.7 + k / 4) % 1; this.F.add('puff', f[0] + f[3] * 0.14 + Math.sin(k * 3 + t) * 0.03, Math.max(0.02, T.heightAt(f[0] + f[3] * 0.2, f[2] + f[4] * 0.2)) + 0.05 + u * 0.07, f[2] + f[4] * 0.14, k, 0.6 + u * 1.1, '#f4fbff', { a: 0.5 * (1 - u) }); }
   }
   update(dt) { this.t += dt; this.A.begin(); this.F.begin(); this.battle(dt); this.units(dt); this.particles(dt); this.towns(); this.routes(); this.sky(); this.A.end(); this.F.end(); }
-  get active() { return this.fights.length > 0; }
+  /** Only the player's own battles are worth waiting for. Other people's wars never hold up the turn button. */
+  get active() { const p = this.g.pl; return this.fights.some(B => B.e.civ === p || B.e.dciv === p); }
+  /** Bring battles that are still playing to their end at once, before the world moves on. */
+  hurry() { if (!this.fights.length) return; for (const B of this.fights.splice(0)) for (const u of [B.a, B.d]) if (u) { u.busy = null; u.next = null; if (!this.g.s.armies[u.id]) this.vis.delete(u.id); } this.sync(); }
 }
 const n1 = v => v.co.length < 2;

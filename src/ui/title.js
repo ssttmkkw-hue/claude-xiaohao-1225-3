@@ -21,7 +21,7 @@ export class Title {
   saves() { return ['auto', 'slot1'].map(k => { try { const s = JSON.parse(store.get(k) || 'null'); return s && s.data ? { k, ...s } : null; } catch { return null; } }).filter(Boolean); }
   resume() { this.go(() => this.app.load(this.saves()[0].data)); }
   render() {
-    const c = this.cfg, el = this.el, sc = $('.scroll', el), top = sc ? sc.scrollTop : 0, sv = this.saves();
+    const c = this.cfg, el = this.el, sc = $('.scroll', el), top = sc ? sc.scrollTop : 0, had = document.activeElement && el.contains(document.activeElement) && document.activeElement.dataset.a, sv = this.saves();
     const pick = (k, map, cls = '') => `<div class="picks ${cls}" role="radiogroup">${Object.entries(map).map(([v, o]) => `<button type="button" role="radio" aria-checked="${String(c[k]) === v}" class="${String(c[k]) === v ? 'on' : ''}" data-a="set:${k}:${v}"><b>${o.name || o}</b>${o.desc ? `<small>${o.desc}</small>` : ''}</button>`).join('')}</div>`;
     const ident = () => `<div class="ident">${flag(c, 'xl')}<div><label for="cn">文明的名字</label><div class="inp"><input id="cn" data-f="name" maxlength="20" value="${esc(c.name)}" autocomplete="off"><button type="button" class="ib" data-a="dice" aria-label="换个名字">${icon('dice')}</button></div><div class="sw" role="radiogroup" aria-label="颜色">${PLAYER_COLORS.map(q => `<button type="button" role="radio" aria-checked="${q === c.color}" aria-label="颜色 ${q}" class="${q === c.color ? 'on' : ''}" style="--c:${q}" data-a="set:color:${q}"></button>`).join('')}</div></div></div>
         <div class="emb" role="radiogroup" aria-label="徽记">${EMBLEMS.map(q => `<button type="button" role="radio" aria-checked="${q === c.emblem}" aria-label="${EMBLEM_NAME[q]}" class="${q === c.emblem ? 'on' : ''}" data-a="set:emblem:${q}">${flag({ ...c, emblem: q })}</button>`).join('')}</div>`;
@@ -49,7 +49,7 @@ export class Title {
         <h3>自由村落数量</h3>${pick('villages', HAMLETS, 'chips')}
         <h3>更多细节</h3><label class="field">其他文明数量 <input type="range" min="0" max="5" step="1" value="${c.rivals}" data-f="rivals"><output data-o="rivals">${c.rivals}</output></label><label class="field">地图种子 <input type="text" data-f="seed" maxlength="24" placeholder="留空就随机" value="${esc(c.seed)}" autocomplete="off"></label></div>
         <footer>${`<button class="btn pri big" type="submit">${icon('sunrise')}<span><b>开始</b><small>${MODES[c.mode].desc.split('。')[0]}</small></span></button>`}</footer></form>`;
-    const s2 = $('.scroll', el); if (s2) s2.scrollTop = this.keep ? top : 0; this.keep = false; el.dataset.page = this.page;
+    const s2 = $('.scroll', el); if (s2) s2.scrollTop = this.keep ? top : 0; el.classList.toggle('still', !!this.keep); if (this.keep && had) { const b = [...el.querySelectorAll('[data-a]')].find(q => q.dataset.a === had); b && b.focus({ preventScroll: true }); } this.keep = false; el.dataset.page = this.page;
   }
   /** Everyone at the table, each with a colour of their own. */
   table() { const c = this.cfg, used = [], own = (want) => { const q = want && !used.includes(want) ? want : PLAYER_COLORS.find(x => !used.includes(x)); used.push(q); return q; }; return [c, ...c.mates.slice(0, c.people - 1)].map((p, k) => ({ name: (p.name || '').trim() || (k ? NAMES.filter(n => n !== c.name)[k * 3 % 11] : any(NAMES)), color: own(p.color), color2: '#fff6df', emblem: p.emblem })); }

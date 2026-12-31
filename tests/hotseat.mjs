@@ -1,6 +1,7 @@
 // Several people at one screen: whose turn it is, who knows what, letters between players, and whole shared games.
 import { Game, Eco, Mil, Dip, cardOf } from '../src/core/game.js';
 import { TECHS, TRADITIONS, MODES } from '../src/core/data.js';
+import { EVENTS } from '../src/core/events.js';
 let bad = 0; const ok = (n, v) => { if (!v) bad++; console.log(v ? 'ok  ' : 'FAIL', n); };
 const make = (n, o = {}) => Game.create({ mode: 'quick', diff: 'balanced', seed: 'table', world: 'continent', name: '甲', color: '#2f6fb5', rivals: 2, others: [{ name: '乙', color: '#2f6fb5' }, { name: '丙' }, { name: '丁' }].slice(0, n - 1), ...o });
 const answer = (g, pick) => { let k = 40; while (g.s.inbox.length && k--) { const e = g.s.inbox[0], card = cardOf(e), ch = card.choices(g, e), t = (typeof card.title === 'function' ? card.title(g, e) : card.title) + card.text(g, e) + ch.map(c => c.l + (c.d || '')).join(); if (/undefined|NaN|\[object/.test(t)) throw Error('文字有误：' + e.id + ' ' + t); const want = pick ? pick(e, ch) : -1; g.resolve(want >= 0 && ch[want] && ch[want].ok !== false ? want : Math.max(0, ch.findIndex(c => c.ok !== false))); } };
@@ -19,6 +20,10 @@ const answer = (g, pick) => { let k = 40; while (g.s.inbox.length && k--) { cons
   ok('提议贸易要等对方答复', act('trade').ok && !d.trade && can('trade') === false); g.pass(); answer(g, (e, ch) => (e.id === 'pact' ? 0 : -1)); ok('对方同意后生效', d.trade === 1); g.pass(); g.out.length = 0; g.readNews(); ok('提议人收到回音', g.out.some(e => e.t === 'note' && e.n.x.includes('同意了你的提议')));
   act('friend'); g.pass(); answer(g, e => (e.id === 'pact' ? 1 : -1)); ok('可以婉拒', !d.friend); g.me.gold = 500; const was = g.s.civs[0].gold; act('gift'); ok('礼物马上到账', g.s.civs[0].gold > was); act('friend'); act('war'); ok('宣战马上生效，对方会收到信', d.war === 1 && g.desk(0).inbox.some(e => e.id === 'warned')); next();
   ok('过时的提议不再算数', (e => e && cardOf(e).choices(g, e).length === 1)(g.s.inbox.find(e => e.id === 'pact'))); answer(g); act('peace'); next(); answer(g, e => (e.id === 'pact' ? 0 : -1)); ok('双方同意后停战', !d.war && d.truce > g.s.turn);
+}
+{ // Events look at the person who is reading them, not always at the first player
+  const g = make(2); g.pass(); g.dip(g, 0, 2).met = 1; g.dip(g, 1, 3).met = 1; g.contact = { '0_2': 3, '1_3': 3 }; ok('边界事件看的是当前玩家的边界', (d => d && d.from === 3)(EVENTS.line.when(g)));
+  ok('同桌事件要先相遇', !EVENTS.sharedwell.when(g)); g.dip(g, 0, 1).met = 1; const d = EVENTS.sharedwell.when(g), was = g.s.civs[0].culT; g.s.inbox.unshift({ id: 'sharedwell', ...d }); g.resolve(0); ok('一起修井：双方都得文化，对方收到消息', g.s.civs[0].culT > was && g.me.culT > 0 && g.desk(0).news.some(e => e.n && e.n.x.includes('水井')));
 }
 { // A battle between two players
   const g = make(2, { diff: 'relaxed' }); g.dip(g, 0, 1).met = 1; Dip.act(g, 0, 1, 'war'); const cap = Eco.capitalOf(g, 1), side = g.grid.ring(cap.at, 1).slice(1).find(i => Eco.isLand(g.s.tiles[i]) && g.s.tiles[i].e < 2 && !Mil.armyAt(g, i, a => a.k === 'army'));
