@@ -1,6 +1,6 @@
 // Rule-based minds for the neighbouring peoples — and for the player's own council when they choose to just watch.
 import { TECHS, WONDERS, BUILDINGS, COMPANIES, GOVERNMENTS, TRADITIONS, DIFFICULTY, FOCI } from './data.js';
-import { citiesOf, armiesOf, armyList, cityList, canProject, suggestBuilding, buyCost, techOpen, techCost, settleCost, canSettle, siteScore, armyCap, companyCount, currentProject, projectCost, cityYield, empireYield, isLand, dirty, coastal, patronage, fund, pace } from './economy.js';
+import { citiesOf, armiesOf, armyList, cityList, canProject, suggestBuilding, buyCost, techOpen, techCost, settleCost, canSettle, siteScore, armyCap, companyCount, currentProject, projectCost, cityYield, empireYield, isLand, dirty, coastal, patronage, fund, pace, eraOf } from './economy.js';
 import { pathFor, advance, preview, enemyAt, naval, avgHp, militaryPower, cityPower, armyPower, armyAt } from './military.js';
 import { dip, opinion, declareWar, peace, remember, warPossible } from './diplomacy.js';
 import { villagesTurn } from './villages.js';
@@ -8,7 +8,14 @@ import { villagesTurn } from './villages.js';
 const FLAVOR = { agri: [1.5, 0.3, 0.1, 0, 0], eng: [0.1, 1.5, 0.2, 0, 0.1], mil: [0, 0.5, 0, 0, 0], com: [0.1, 0.1, 1.6, 0, 0], sci: [0, 0, 0, 1.4, 0.8] };
 const KEYS = ['food', 'prod', 'gold', 'sci', 'cul'], FLAT = { cF: 0, cP: 1, cG: 2, cS: 3, cC: 4 };
 /** What this people values. Gold matters less when the treasury is already full. */
-const weights = c => { const w = c.w || {}, full = Math.max(0.35, Math.min(1, 600 / Math.max(1, c.gold))); return KEYS.map(k => (w[k] || 1) * (k === 'gold' ? full : k === 'sci' ? 1.2 : 1)); };
+const weights = c => { const w = c.w || {}, full = Math.max(0.35, Math.min(1, 600 / Math.max(1, c.gold))), G = GOAL[c.goal] || {}; return KEYS.map(k => (w[k] || 1) * (G[k] || 1) * (k === 'gold' ? full : k === 'sci' ? 1.2 : 1)); };
+/** What each great path asks for more of. */
+const GOAL = { culture: { cul: 1.4, prod: 1.1 }, science: { sci: 1.4, prod: 1.1 }, economy: { gold: 1.4 }, growth: { food: 1.4 } };
+/** Now and then a people looks at the great paths still open and leans towards the one it is furthest along. On gentle difficulty they just live their lives. */
+function ambition(g, ci) {
+  const S = g.s, c = S.civs[ci]; if (S.diff === 'relaxed' || S.mode === 'sandbox' || (S.turn + ci) % 8 || eraOf(c) < 1) return; const pr = g.progress(ci); let best = '', bv = 0;
+  for (const k in GOAL) { if (S.vict[k]) continue; const v = pr[k].v * (k === c.goal ? 1.15 : 1); if (v > bv) { bv = v; best = k; } } c.goal = best;
+}
 const atWarNow = (g, ci) => g.s.civs.some((o, i) => i !== ci && o.alive && dip(g, ci, i).war);
 /** Roughly what a set of standing bonuses is worth to this people each turn, in weighted yields. Used for governments, traditions, wonders and research alike. */
 export function fxValue(g, ci, fx) {
@@ -56,8 +63,8 @@ export function aiProject(g, city) {
   if (mine < want && (war || g.rnd() < 0.5)) { const p = pickCompany(g, city, war); if (p) return p; }
   const strongest = cs.every(x => x === city || cityYield(g, x).y[1] <= cityYield(g, city).y[1] * 1.15);
   if (city.pop >= 4 && !cs.some(x => currentProject(x) && currentProject(x).k === 'w')) {
-    if ((strongest || city.cap || city.focus === 'cul' || city.focus === 'ind') && g.rnd() < (g.s.diff === 'relaxed' && c.ai ? 0.28 : 0.4)) { const p = pickWonder(g, city); if (p) return p; }
-    if (strongest && canProject(g, city, { k: 'w', id: 'voyage' }) && (g.s.diff === 'strategic' || c.steward)) return { k: 'w', id: 'voyage' };
+    if ((strongest || city.cap || city.focus === 'cul' || city.focus === 'ind') && g.rnd() < (g.s.diff === 'relaxed' && c.ai ? 0.28 : c.goal === 'culture' && c.wonders.length < 3 ? 0.7 : 0.4)) { const p = pickWonder(g, city); if (p) return p; }
+    if (strongest && canProject(g, city, { k: 'w', id: 'voyage' }) && (g.s.diff === 'strategic' || c.steward || c.goal === 'science')) return { k: 'w', id: 'voyage' };
   }
   return suggestBuilding(g, city);
 }
@@ -151,7 +158,7 @@ function pickFocus(g, city, cs) {
   for (const f of list) { const k = K[f], used = cs.filter(x => x !== city && x.focus === f).length, want = c.fc ? c.fc.filter(q => q === f).length : 1, v = (f === 'mil' ? 1.1 : y[k] / norm[k] / Math.max(1, city.pop) * 1.2 * W[k] + 0.8) / (1 + used / want * 0.7); if (v > bv) { bv = v; best = f; } } return FOCI[best] ? best : 'balanced';
 }
 export function aiTurn(g, ci) {
-  const S = g.s, c = S.civs[ci]; if (!c.alive) return; if (!c.res) c.res = pickResearch(g, ci); policyTurn(g, ci);
+  const S = g.s, c = S.civs[ci]; if (!c.alive) return; if (c.ai) ambition(g, ci); if (!c.res) c.res = pickResearch(g, ci); policyTurn(g, ci);
   const cs = citiesOf(g, ci); for (const x of cs) if (x.focus === 'balanced' && x.pop >= (c.fc ? 3 : 4)) x.focus = pickFocus(g, x, cs);
   // Expansion
   const cost = settleCost(g, ci); if ((c.charters || (c.gold > cost * 1.2 && cs.length < 2 + S.turn / 12 * (c.p ? c.p.expand : 1) + (c.gold > 600 ? 2 : 0))) && armiesOf(g, ci).filter(a => a.k === 'settlers').length < 1) { const i = bestSite(g, ci); if (i >= 0) g.settle(ci, i); }
